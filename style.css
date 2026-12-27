@@ -43,7 +43,7 @@ main{outline:none;padding:0 0 110px}.wrap{max-width:1240px;margin:0 auto;padding
 /* bookcase */
 .case{border:4px solid var(--ink);border-radius:5px;overflow:hidden;background:var(--w)}
 .row{display:block;position:relative;color:var(--cream);text-decoration:none;border-bottom:4px solid var(--ink)}.row:last-child{border-bottom:0}
-.cs{margin:0 auto;max-width:100%}.row .win{height:calc(318px*var(--k));overflow:hidden}.row .win svg{display:block;height:calc(400px*var(--k));width:auto;margin-top:calc(-29px*var(--k));pointer-events:none}.tops{margin-bottom:-4px;position:relative}.tops .row{border-bottom:0}.tops .band{border:4px solid var(--ink);border-radius:5px}.tops+.case{border-radius:0 0 5px 5px;margin:0 6px}
+.cs{margin:0 auto;max-width:100%}.row .win{height:calc(318px*var(--k));overflow:hidden}.row .win svg{display:block;height:calc(400px*var(--k));width:auto;margin-top:calc(-29px*var(--k));pointer-events:none}.family .row .win svg{pointer-events:auto}.tops{margin-bottom:-4px;position:relative}.tops .row{border-bottom:0}.tops .band{border:4px solid var(--ink);border-radius:5px}.tops+.case{border-radius:0 0 5px 5px;margin:0 6px}
 .row .band{background:var(--w);border-top:3px solid var(--ink);padding:7px 12px 8px}.row .plate{display:inline-block;background:var(--brass);color:#2a1608;border:2px solid var(--ink);border-radius:4px;padding:3px 12px;font-size:16px;max-width:100%}.row .plate small{font:500 14px "Alegreya Sans",sans-serif}
 .row:hover .plate{background:#fff0b8}.row:hover .win svg{filter:brightness(1.1)}
 /* shelf */
@@ -93,3 +93,12 @@ label.f small{font-weight:400;color:#6d5236}label.f.warn input{background:#fff2c
 
 .shot.slim{min-height:84px;margin-bottom:16px}label.f small.was{color:#0d6b52;font-weight:600}.mh{margin:14px 0 6px}
 .hows{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;margin-bottom:6px}.how{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;background:#fffaf0;color:var(--ink);text-align:center;font-size:15px;line-height:1.2}.how svg{width:76px;height:57px}
+.hop{display:flex;gap:10px;justify-content:space-between;margin:0 0 14px}.hop.low{margin:16px 0 0}.hop a{flex:0 1 330px;min-width:0;display:flex;flex-direction:column;padding:8px 14px;min-height:52px;background:var(--wall2);border:2px solid #0a211d;border-radius:6px;color:var(--cream);text-decoration:none;line-height:1.25}.hop a:hover{background:#0d2a26}.hop small{color:var(--dim);font-size:14px}.hop b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hop .nx{text-align:right;margin-left:auto}.hop .pv b::before{content:"‹ "}.hop .nx b::after{content:" ›"}
+.bk,.row{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#ghost{position:fixed;left:0;top:0;z-index:9;pointer-events:none;filter:drop-shadow(0 8px 8px #0008)}#ghost svg{display:block;overflow:visible}#ghost b{position:absolute;right:-14px;top:-14px;min-width:30px;height:30px;border-radius:15px;display:grid;place-items:center;background:var(--red);color:#fff;border:2px solid var(--ink)}
+#gap{position:fixed;z-index:10;pointer-events:none;background:#ffe08a;border-radius:3px;box-shadow:0 0 0 2px var(--ink),0 0 14px 4px #ffe08a99}.dragging,.dragging *{cursor:grabbing!important}.dragging .bk:hover{transform:none}
+.spring{outline:4px solid #ffe08a!important;outline-offset:2px;animation:spring .7s linear}@keyframes spring{from{outline-color:#ffe08a22}}
+.tops,.case{position:relative}.here{position:absolute;right:10px;margin-top:-56px;z-index:2;min-height:42px;padding:4px 14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:42px;padding:5px 14px;background:#fffaf0;color:var(--ink);box-shadow:0 2px 0 var(--ink);font-weight:700;text-align:left}.chip:hover{background:#fff0b8}.chip small,#mvl h3 small{font-weight:400;font-size:14px;color:#6d5236}#mvl section{margin-top:14px}#mvl h3{margin:0 0 7px;font-size:18px}.chip[hidden],#mvl section[hidden]{display:none}
+@media(max-width:640px){.hop a{flex:1 1 50%;padding:7px 10px}.updown{flex:1 1 100%;justify-content:space-between;margin:0}.updown .btn{flex:1 1 50%}}
+#ghost svg{opacity:.94}#hand:not([hidden])~#pill{bottom:86px}@media(max-width:640px){#hand:not([hidden])~#pill{bottom:176px}}
