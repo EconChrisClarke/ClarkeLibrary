@@ -19,7 +19,9 @@ const Art = (() => {
   // --- how a book looks: photo-matched values when we have them, a steady stand-in when we don't
   const volume = t => { const m = String(t).match(/^(.*?)[,:]?\s*\b(?:Vol(?:ume|s)?\.?|Book|#)\s*#?([IVXLC]+|\d+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\b[:.,]?\s*(.*)$/i); if (m) return { head: m[1].trim(), n: m[2], rest: m[3].trim() }; const r = String(t).match(/^(.{6,}?),? ([IVXL]+):\s*(.+)$/); return r ? { head: r[1], n: r[2], rest: r[3] } : null; };
   const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-  function look(b) {
+  let FIT = 1; // how much thicker or thinner to draw standing books, so a shelf looks full
+  const look = b => { const l = look0(b); return FIT === 1 || b.lay ? l : { ...l, w: Math.round(l.w * FIT) }; };
+  function look0(b) {
     if (b._l && b._lt === b.t) return b._l;
     const v = volume(b.t), key = v ? v.head : (b.a || '') + '|' + (b.pub || ''), h = hash(key), ht = hash(b.t);
     const small = SMALL.test(b.pub || '');
@@ -170,7 +172,9 @@ const Art = (() => {
 
   // --- one shelf, full size. Returns the picture and where the plus signs go.
   const TOP = 34, FL = 342, H = 400, STACK = 10;
+  const span = items => shelf(items, '#7f4b36').w; // the room the books need at their natural size
   function shelf(items, wood, o = {}) {
+    if (o.fill) { const [to, lo, hi] = o.fill, b = items.reduce((n, q) => n + (q.k || q.lay ? 0 : look0(q).w), 0), all = span(items); FIT = b ? Math.min(hi, Math.max(lo, (to - all + b) / b)) : 1; }
     const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = []; let x = 40, last = { x: 40, w: 60, top: FL };
     const tag = (b, s, name) => `<g class="bk${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${s}</g>`;
     const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') : `${b.t}${b.a ? ', ' + b.a : ''}`;
@@ -202,14 +206,16 @@ const Art = (() => {
     }
     for (const [b, ox] of overs) { const l = look(b), px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flat(b, px, y, l.h, th), name(b))); hot.push({ x: px, w: l.h, top: y }); }
     if (o.add) { slot(items.length, x + 30, FL - 74); x += 60; }
-    const W = Math.max(o.minW || 0, x + 34);
+    FIT = 1; const W = Math.max(x + 34, o.snug ? Math.min(o.minW || 0, Math.max(480, x + 90)) : o.minW || 0);
     // the case around the books
-    const back = lum(wood) > .7 ? mix(wood, .8) : mix(wood, .72); let g = R(0, 0, W, H, wood) + R(26, TOP, W - 52, FL - TOP, back);
+    const back = lum(wood) > .7 ? mix(wood, .8) : mix(wood, .72); let g = ''; if (o.open) g = R(0, FL, W, H - FL, wood) + R(0, FL, W, 12, mix(wood, 1.25)) + P(`M0 ${FL}H${W}M0 ${FL + 12}H${W}M1.5 ${FL}V${H}M${W - 1.5} ${FL}V${H}`, 'none', ink(2.4)); else {
+    g = R(0, 0, W, H, wood) + R(26, TOP, W - 52, FL - TOP, back);
     for (let k = 1; k * 95 + 26 < W - 26; k++) g += P(`M${26 + k * 95} ${TOP}V${FL}`, 'none', `stroke="${mix(back, .7)}" stroke-width="2"`);
     g += P(`M26 ${TOP}H${W - 26}V${TOP + 15}L46 ${TOP + 15}V${FL}H26Z`, K, 'opacity=".55"') + hatch(46, TOP + 15, 16, FL - TOP - 20, 6) + hatch(W - 40, TOP + 18, 12, FL - TOP - 24, 6);
     g += R(0, 0, W, 8, mix(wood, 1.22)) + R(0, 14, W, 7, mix(wood, .76)) + P(`M0 14H${W}M0 21H${W}`, 'none', ink(2.2)); let d = ''; for (let k = 6; k < W - 10; k += 20) d += `M${k} 24h10v6h-10z`; g += P(d, mix(wood, .76), ink(1.4));
     const edge = o.edge || mix(wood, 1.3); g += R(0, FL, W, o.edge ? 14 : 7, edge) + P(`M1.5 1.5H${W - 1.5}V${H - 1.5}H1.5ZM26 ${TOP}H${W - 26}V${FL}H26ZM0 ${FL + (o.edge ? 14 : 7)}H${W}M8 40v300M18 60v220M${W - 9} 50v280M${W - 18} 90v200`, 'none', ink(2.4));
     let grain = ''; for (let k = 40; k < W - 200; k += 330) grain += `M${k} 374h210M${k + 20} 384h120`; g += P(grain, 'none', `stroke="${mix(wood, .6)}" stroke-width="2"`);
+    }
     const plus = o.add ? slots.map((s, n) => `<g class="plus" data-slot="${s.i}" role="button" tabindex="0" aria-label="${esc(s.i < items.length ? 'Put it before ' + name(items[s.i]) : 'Put it at the right end')}" style="animation-delay:${(n % 7) * .12}s"><circle cx="${s.x}" cy="${s.y}" r="24" fill="transparent"/><circle class="pc" cx="${s.x}" cy="${s.y}" r="${items[s.i]?.lay === 'flat' ? 11 : 16}"/><path d="M${s.x - 6} ${s.y}h12M${s.x} ${s.y - 6}v12"/></g>`).join('') : '';
     const empty = items.length || o.add ? '' : `<text class="spn" x="${W / 2}" y="200" font-size="20" fill="#f7ecd2">Nothing here yet</text>`;
     return { w: W, h: H, svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(o.label || 'Shelf')}">${g}${empty}${out.join('')}${fronts.join('')}${plus}</svg>` };
@@ -290,5 +296,5 @@ const Art = (() => {
     const bg = R(L, -2000, Q, 2000 + FLR, wall) + P(paper, 'none', `stroke="${mix(wall, .88)}" stroke-width="10"`) + R(L, FLR - 96, Q, 96, mix(wall, .72)) + P(`M${L} ${FLR - 96}h${Q}M${L} ${FLR - 86}h${Q}`, 'none', ink(2)) + R(L, FLR, Q, 2000, '#a8693f') + P(`M${L} ${FLR}h${Q}M${L} ${FLR + 24}h${Q}M${L} ${FLR + 50}h${Q}`, 'none', ink(1.6));
     return { w: W, h: HH, svg: `<svg viewBox="0 ${big ? 0 : 30} ${W} ${big ? HH : 392}" ${big ? `width="${W}" height="${HH}"` : 'preserveAspectRatio="xMidYMax meet"'} ${big ? `role="group" aria-label="${esc(r.name)}"` : 'aria-hidden="true"'}>${bg}${o}</svg>` };
   }
-  return { K, esc, hash, mix, lum, okHex, look, spineTitle, volume, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
+  return { K, esc, hash, mix, lum, okHex, look, spineTitle, volume, span, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
 })();

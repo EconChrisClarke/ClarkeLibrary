@@ -43,11 +43,11 @@ main{outline:none;padding:0 0 110px}.wrap{max-width:1240px;margin:0 auto;padding
 /* bookcase */
 .case{border:4px solid var(--ink);border-radius:5px;overflow:hidden;background:var(--w)}
 .row{display:block;position:relative;color:var(--cream);text-decoration:none;border-bottom:4px solid var(--ink)}.row:last-child{border-bottom:0}
-.row .win{height:140px;overflow:hidden}.row .win svg{height:176px;width:auto;margin-top:-13px;pointer-events:none}
+.cs{margin:0 auto;max-width:100%}.row .win{height:calc(318px*var(--k));overflow:hidden}.row .win svg{display:block;height:calc(400px*var(--k));width:auto;margin-top:calc(-29px*var(--k));pointer-events:none}.tops{margin-bottom:-4px;position:relative}.tops .row{border-bottom:0}.tops .band{border:4px solid var(--ink);border-radius:5px}.tops+.case{border-radius:0 0 5px 5px;margin:0 6px}
 .row .band{background:var(--w);border-top:3px solid var(--ink);padding:7px 12px 8px}.row .plate{display:inline-block;background:var(--brass);color:#2a1608;border:2px solid var(--ink);border-radius:4px;padding:3px 12px;font-size:16px;max-width:100%}.row .plate small{font:500 14px "Alegreya Sans",sans-serif}
 .row:hover .plate{background:#fff0b8}.row:hover .win svg{filter:brightness(1.1)}
 /* shelf */
-.stage.shelf svg{height:var(--sh);width:auto}.stage.shelf{background:var(--w)}
+.stage.shelf svg{height:var(--sh);width:auto;margin:0 auto}.stage.shelf{background:var(--wall)}
 .sp,.spn,.fl{pointer-events:none}.bk{transition:transform .22s cubic-bezier(.3,1.5,.5,1)}
 @media(hover:hover){.bk:hover{transform:translateY(-9px)}}
 .bk:focus-visible .edge,.bk.found .edge,.bk.sel .edge{stroke:#ffe08a;stroke-width:4.5}
@@ -80,7 +80,7 @@ label.f small{font-weight:400;color:#6d5236}label.f.warn input{background:#fff2c
 .chk{display:flex;gap:10px;align-items:flex-start;padding:7px 0}.chk input{width:22px;height:22px;flex:none;margin:2px 0 0}
 #hand{position:fixed;inset:auto 0 0;z-index:6;background:var(--brass);color:#2a1608;border-top:3px solid var(--ink);padding:10px clamp(12px,3vw,28px);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;font-weight:700}#hand button{background:var(--card)}
 #toast{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:7;background:var(--ink);color:var(--cream);border:2px solid var(--brass);border-radius:8px;padding:8px 10px 8px 18px;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 24px)}
-@media(max-width:640px){.arr li{flex-wrap:wrap}.arr li input[type=text],.arr li>span{flex:1 1 150px}#toast{top:122px;width:max-content}.top{flex-wrap:wrap}.find{order:9;flex:1 1 100%}.brand{font-size:20px}.row .win{height:122px}.row .win svg{height:153px;margin-top:-11px}.acts{width:100%}.acts>*{flex:1 1 auto}}
+@media(max-width:640px){.arr li{flex-wrap:wrap}.arr li input[type=text],.arr li>span{flex:1 1 150px}#toast{top:122px;width:max-content}.top{flex-wrap:wrap}.find{order:9;flex:1 1 100%}.brand{font-size:20px}.acts{width:100%}.acts>*{flex:1 1 auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* family door */
