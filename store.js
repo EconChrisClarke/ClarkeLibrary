@@ -140,8 +140,8 @@ const Store = (() => {
     if (!isOpen()) throw { code: 'wrong' }; const s = { ...ends.raw, ...ch }, f = famFile(un64(fam.salt), await box(ends.kek, s)).replace(/"iter":\d+/, `"iter":${fam.iter}`), token = s.token, was = ends; if (!readOnly && dirty()) await (ch.token ? stashNow() : save()); const now = await tip({ token }); if (!same((await readFam())?.salt, fam.salt)) throw { code: 'changed' };
     await commit({ 'family.json': f }, now, 'Update the family keys', { token }); await enterAfter(was.kek, f, !!(await kept('kek')));
   }
-  async function setPassword(old, pw) {
-    const f0 = await readFam(); let s; try { s = JSON.parse(td.decode(await unlock(await kekOf(old, un64(f0.salt), f0.iter), f0.box))); } catch { throw { code: 'wrong' }; } if (dirty()) await save(); await refresh();
+  async function setPassword(pw) { // a signed-in device already holds the key, so the old password isn't needed
+    if (!isOpen()) throw { code: 'wrong' }; const f0 = await readFam(); let s; try { s = JSON.parse(td.decode(await unlock(ends.kek, f0.box))); } catch { throw { code: 'changed' }; } if (dirty()) await save(); await refresh();
     const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), now = await tip(), m = await openLib(ends.dek, await file('library.enc', now)), f = famFile(salt, await box(kek, { ...s, dek: b64(raw) }));
     await commit({ 'family.json': f, 'library.enc': await sealLib(dek, m) }, now, 'Change the family password'); await enterAfter(kek, f, !!(await kept('kek')));
   }
