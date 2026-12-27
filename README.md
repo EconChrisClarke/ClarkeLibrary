@@ -17,7 +17,7 @@ The site has no server. The `main` branch holds the page. The `data` branch hold
 | Branch | File | What it holds |
 |---|---|---|
 | `data` | `library.json` | The catalog. Everyone can read it, and it can be edited directly (see `edit.py`) |
-| `data` | `library.enc` | The same catalog plus the few things kept off the site, encrypted (AES-256-GCM). Where the two differ, `library.json` wins |
+| `data` | `catalog.enc` | The same catalog plus the few things kept off the site, encrypted (AES-256-GCM). Where the two differ, `library.json` wins |
 | `data` | `family.json` | The keys for reading and saving, encrypted with a key derived from the family password (PBKDF2-SHA-256, 1,000,000 rounds) |
 | `main` | `store.js` | Encryption, saving, and merging when two people edit at once |
 | `main` | `cottage.js`, `art.js` | The drawings: house, rooms, bookcases, books and trinkets |

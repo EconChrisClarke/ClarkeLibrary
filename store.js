@@ -1,6 +1,6 @@
 // Where the library lives, and how it is protected.
 //   data branch: library.json  what everyone sees (built from an allowed list of fields)
-//                library.enc   the whole library, gzipped and encrypted (AES-GCM) with a random library key
+//                catalog.enc   the whole library, gzipped and encrypted (AES-GCM) with a random library key
 //                family.json   that library key and the saving key, encrypted with a key made from the family password (PBKDF2)
 // Nothing readable without the password is private, and nothing private is ever written to library.json.
 const Store = (() => {
@@ -37,8 +37,8 @@ const Store = (() => {
 
   // ---------- what the public may see
   const KEEP = ['id', 'num', 't', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr', 'tm', 'col', 'lc', 'h', 'w', 'lay', 'on', 'np', 'deco', 'lp', 'k', 'name', 'top', 'front'], SHOWN = ['t', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr'];
-  // Everything except the children's names and books marked family only. v 1 left out notes and reading dates; an older file is compared by its own rules.
-  function publicOf(m, v = 2) {
+  // Everything except the children's names. Older files are compared by their own rules: v 1 left out notes and reading dates, v 1 and 2 left out books marked family only.
+  function publicOf(m, v = V) {
     const more = v > 1 ? ['dc', 'n', 'ci'] : [], pv = m.get('docs/private') || {}, words = (pv.words || []).map(w => w.replace(/[^\p{L}\p{N} '-]/gu, '')).filter(Boolean), re = words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})(?=(?:['’]?s)?(?!\\p{L}))`, 'giu') : null;
     const named = s => { if (!re || !s) return false; let t = String(s); for (const a of pv.allow || []) t = t.split(a).join(''); re.lastIndex = 0; return re.test(t); }, tidy = s => re ? String(s ?? '').replace(re, 'Kid') : s, pick = (o, ks) => { const r = {}; for (const k of ks) if (o[k] !== undefined && o[k] !== null && o[k] !== '') r[k] = o[k]; return r; };
     const out = { rooms: {}, cases: {}, shelves: {} }, sorted = [...m.keys()].sort();
@@ -47,7 +47,7 @@ const Store = (() => {
       if (k === 'rooms') out.rooms[id] = { ...pick(d, ['b', 'floor', 'ord', 'wall']), name: d.pub || tidy(d.name), items: d.items || [] };
       else if (k === 'cases') out.cases[id] = { ...pick(d, ['kind', 'wood', 'style']), name: tidy(d.name) };
       else if (k === 'shelves' && id !== 'removed') out.shelves[id] = {
-        case: d.case, ord: d.ord, name: tidy(d.name), known: true, items: (d.items || []).filter(b => !b.hide && !SHOWN.some(f => named(b[f]))).map(b => {
+        case: d.case, ord: d.ord, name: tidy(d.name), known: true, items: (d.items || []).filter(b => !(v < 3 && b.hide) && !SHOWN.some(f => named(b[f]))).map(b => {
           const q = pick(b, [...KEEP, ...more]); for (const k of more) if (q[k]) q[k] = tidy(q[k]); if (b.k) q.name = tidy(b.name); if (b.dc && !q.tm) q.tm = 1; const fl = b.fl === '*' ? [...SHOWN, ...more] : String(b.fl || '').split(','), f = [...SHOWN, ...more].filter(x => fl.includes(x) && q[x] !== undefined); if (f.length) q.fl = f.join(','); return q;
         })
       };
@@ -87,36 +87,39 @@ const Store = (() => {
   const file = async (name, ref, o) => { try { return await gh(`/contents/${name}?ref=${ref}`, { raw: true, ...o }); } catch (e) { if (['key', 'noaccess', 'slow'].includes(e.code)) { const r = await fetch(RAW.replace(/data\/$/, ref + '/') + name, { cache: 'no-store' }).catch(() => null); if (r?.ok) return r.text(); } throw e; } };
   const tip = async o => (await gh('/git/ref/heads/' + BR, o)).object.sha;
   async function commit(files, parent, msg, o) {
-    const tree = []; for (const [path, content] of Object.entries(files)) tree.push({ path, mode: '100644', type: 'blob', sha: (await gh('/git/blobs', { method: 'POST', body: { content, encoding: 'utf-8' }, ...o })).sha });
+    const tree = []; for (const [path, content] of Object.entries(files)) if (content === null) tree.push({ path, mode: '100644', type: 'blob', sha: null }); else tree.push({ path, mode: '100644', type: 'blob', sha: (await gh('/git/blobs', { method: 'POST', body: { content, encoding: 'utf-8' }, ...o })).sha });
     const c0 = await gh('/git/commits/' + parent, o), t = await gh('/git/trees', { method: 'POST', body: { base_tree: c0.tree.sha, tree }, ...o }), c = await gh('/git/commits', { method: 'POST', body: { message: msg, tree: t.sha, parents: [parent] }, ...o });
     await gh('/git/refs/heads/' + BR, { method: 'PATCH', body: { sha: c.sha, force: false }, ...o }); return c.sha;
   }
 
   // ---------- saving in the background
   const dirty = () => { for (const [p, d] of cur) if (base.get(p) !== d && !same(base.get(p), d)) return true; for (const p of base.keys()) if (!cur.has(p)) return true; return false; };
+  // V = the format of library.json. A page left open for hours can be running older code, which would quietly undo newer data. So a page that meets
+  // a newer V than its own stops saving and asks to be refreshed. (catalog.enc used to be library.enc: the new name stops pages from before this rule.)
+  const V = 3, ENC = 'catalog.enc'; let seen = V, legacy = false, force = false;
   const say = (s, e) => on.status?.(s, e); let lastPub = null, stashT;
   const stash = () => { clearTimeout(stashT); stashT = setTimeout(stashNow, 150); };
   async function stashNow() { clearTimeout(stashT); if (!isOpen()) return; if (!dirty()) return keep('pending', null); const o = {}, b = {}; for (const p of new Set([...cur.keys(), ...base.keys()])) if (!same(cur.get(p), base.get(p))) { o[p] = cur.get(p) ?? null; b[p] = base.get(p) ?? null; } await keep('pending', await lock(ends.dek, te.encode(JSON.stringify({ o, b })))); }
   function later(ms) { clearTimeout(timer); say('saving'); timer = setTimeout(saveQuiet, ms); }
   async function save() {
-    if (busy) return busy; if (!isOpen() || !dirty()) return; clearTimeout(timer);
+    if (busy) return busy; if (!isOpen() || !dirty() && !force) return; clearTimeout(timer);
     busy = (async () => {
       for (let n = 0; ; n++) try {
-        const now = await tip(); if (now !== head) { const theirs = await openFull(ends.dek, now), m = merge(base, cur, theirs); base = theirs; head = now; lastPub = null; show(m); if (!dirty()) break; }
-        const mine = cur, files = { 'library.enc': await sealLib(ends.dek, mine) }, pub = publicOf(mine); if (pub !== lastPub) files['library.json'] = pub;
-        head = await commit(files, head, 'Update the library'); base = mine; lastPub = pub; break;
+        const now = await tip(); if (now !== head) { const theirs = await openFull(ends.dek, now), m = merge(base, cur, theirs); base = theirs; head = now; lastPub = null; show(m); if (!dirty() && !force) break; }
+        const mine = cur, files = { [ENC]: await sealLib(ends.dek, mine), ...(legacy ? { 'library.enc': null } : {}) }, pub = publicOf(mine); if (pub !== lastPub) files['library.json'] = pub;
+        head = await commit(files, head, 'Update the library'); base = mine; lastPub = pub; seen = V; legacy = force = false; break;
       } catch (e) { if (e.code === 'raced' && n < 5) { await new Promise(r => setTimeout(r, 300 + Math.random() * 900)); continue; } if (e.name === 'OperationError') e = { code: 'changed' }; throw e; }
     })();
     try { await busy; busy = null; tries = 0; stash(); if (dirty()) later(600); else say('saved'); }
-    catch (e) { busy = null; say('failed', e); if (!['key', 'noaccess', 'changed'].includes(e.code)) timer = setTimeout(saveQuiet, Math.min(60000, 4000 * 2 ** tries++)); throw e; }
+    catch (e) { busy = null; say('failed', e); if (!['key', 'noaccess', 'changed', 'old'].includes(e.code)) timer = setTimeout(saveQuiet, Math.min(60000, 4000 * 2 ** tries++)); throw e; }
   }
   const saveQuiet = () => save()?.catch?.(() => { });
-  async function refresh() { if (!isOpen() || busy || document.hidden) return; if (dirty()) return saveQuiet(); try { const now = await tip(); if (now === head || busy || dirty()) return; const t = await openFull(ends.dek, now); if (busy || dirty()) return; head = now; base = t; lastPub = null; show(t); } catch (e) { if (e.name === 'OperationError') say('failed', { code: 'changed' }); } }
+  async function refresh() { if (!isOpen() || busy || document.hidden) return; if (dirty()) return saveQuiet(); try { const now = await tip(); if (now === head || busy || dirty()) return; const t = await openFull(ends.dek, now); if (busy || dirty()) return; head = now; base = t; lastPub = null; show(t); } catch (e) { if (e.name === 'OperationError') say('failed', { code: 'changed' }); else if (e.code === 'old') say('failed', e); } }
   setInterval(refresh, 60000); addEventListener('focus', refresh); addEventListener('online', saveQuiet); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (isOpen() && dirty()) saveQuiet(); } else refresh(); });
   addEventListener('beforeunload', e => { if (isOpen() && dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------- library.json is the catalog, and anyone who can write to the repository (Claude, on request) may edit it directly.
-  // library.enc adds what visitors don't see. When the two differ, library.json wins for everything it shows, and private details stay put.
+  // catalog.enc adds what visitors don't see. When the two differ, library.json wins for everything it shows, and private details stay put.
   function takeIn(F, P1) {
     const P0 = JSON.parse(publicOf(F, P1.v || 1)), m = new Map(F), gone = [], stray = [], full = new Map(), was = new Map(), now = new Set();
     for (const [p, d] of F) if (p.startsWith('shelves/')) for (const x of d.items || []) full.set(x.id, x);
@@ -138,7 +141,10 @@ const Store = (() => {
     if (stray.length) { const ar = m.get('shelves/arrivals') || { case: '', ord: 0, name: 'New arrivals', known: true, xl: ['', '', ''], head: [], items: [] }; m.set('shelves/arrivals', { ...ar, items: [...(ar.items || []), ...stray] }); }
     return m;
   }
-  async function openFull(dek, ref, o) { const [e, p] = await Promise.all([file('library.enc', ref, o), file('library.json', ref, o)]), F = await openLib(dek, e); let P; try { P = JSON.parse(p); } catch { throw { message: 'The catalog file can’t be read just now. Try again in a few minutes.' }; } return takeIn(F, P); }
+  async function openFull(dek, ref, o) {
+    let was = false; const [e, p] = await Promise.all([file(ENC, ref, o).catch(x => { if (x.code !== 'missing') throw x; was = true; return file('library.enc', ref, o); }), file('library.json', ref, o)]); let P; try { P = JSON.parse(p); } catch { throw { message: 'The catalog file can’t be read just now. Try again in a few minutes.' }; } if ((P.v || 1) > V) throw { code: 'old' };
+    const F = await openLib(dek, e); seen = P.v || 1; legacy = was; return takeIn(F, P);
+  }
 
   // ---------- signing in and out
   const readFam = async () => { try { return JSON.parse(await file('family.json', BR, { anon: true })); } catch (e) { if (e.code === 'missing') return null; throw e; } };
@@ -148,7 +154,7 @@ const Store = (() => {
     try { now = await tip({ token: e.token }); } catch (x) { if (x.code === 'offline') throw x; if (x.code !== 'key' && x.code !== 'noaccess') throw x; ro = true; now = BR; }
     let m = await openFull(e.dek, now, ro ? { anon: true } : { token: e.token }); ends = e; fam = f; readOnly = ro; base = m; head = now; lastPub = null; tries = 0;
     const p = ro ? null : await kept('pending'); if (p) try { const { o, b } = JSON.parse(td.decode(await unlock(e.dek, p))), O = new Map(m), B = new Map(m); for (const [k, v] of Object.entries(o)) v === null ? O.delete(k) : O.set(k, v); for (const [k, v] of Object.entries(b)) v === null ? B.delete(k) : B.set(k, v); m = merge(B, O, base); } catch { keep('pending', null); }
-    tell(); show(m); if (dirty()) later(200); if (ro) say('failed', { code: 'key' });
+    tell(); show(m); force = !ro && (seen < V || legacy); if (dirty() || force) later(200); if (ro) say('failed', { code: 'key' });
   }
   // For a minute or so after a password change GitHub can hand out the old key file, so look again before calling a password wrong.
   async function settle(kekFor) {
@@ -168,7 +174,7 @@ const Store = (() => {
   async function setup(tree, token, pw, ai, stay) {
     if (await readFam()) throw { code: 'already' }; for (const k of ['rooms', 'cases', 'shelves', 'docs']) if (!tree?.[k]) throw { code: 'badfile' }; const m = toMap(tree); if (!m.size) throw { code: 'badfile' };
     const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), s = { dek: b64(raw), token, ai: ai || null }, now = await tip({ token }), f = famFile(salt, await box(kek, s));
-    await commit({ 'family.json': f, 'library.enc': await sealLib(dek, m), 'library.json': publicOf(m) }, now, 'Set up family editing', { token }); await enterAfter(kek, f, stay);
+    await commit({ 'family.json': f, [ENC]: await sealLib(dek, m), 'library.json': publicOf(m) }, now, 'Set up family editing', { token }); await enterAfter(kek, f, stay);
   }
   const enterAfter = async (kek, f, stay) => { await remember(stay ? kek : null, JSON.parse(f)); for (let i = 0; ; i++) try { return await enter(kek, JSON.parse(f)); } catch (e) { if (i > 3) throw e; await new Promise(r => setTimeout(r, 700)); } };
   async function setKeys(ch) { // ch: {token} and/or {ai}
@@ -178,7 +184,7 @@ const Store = (() => {
   async function setPassword(pw) { // a signed-in device already holds the key, so the old password isn't needed
     if (!isOpen()) throw { code: 'wrong' }; const f0 = await readFam(); let s; try { s = JSON.parse(td.decode(await unlock(ends.kek, f0.box))); } catch { throw { code: 'changed' }; } if (dirty()) await save(); await refresh();
     const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), now = await tip(), m = await openFull(ends.dek, now), f = famFile(salt, await box(kek, { ...s, dek: b64(raw) }));
-    await commit({ 'family.json': f, 'library.enc': await sealLib(dek, m) }, now, 'Change the family password'); await enterAfter(kek, f, !!(await kept('kek')));
+    await commit({ 'family.json': f, [ENC]: await sealLib(dek, m), ...(legacy ? { 'library.enc': null } : {}) }, now, 'Change the family password'); await enterAfter(kek, f, !!(await kept('kek')));
   }
-  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, _t: { takeIn, merge, publicOf, toMap, cur: () => cur } };
+  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, stays: async () => !!(await kept('kek')), _t: { takeIn, merge, publicOf, toMap, cur: () => cur } };
 })();
