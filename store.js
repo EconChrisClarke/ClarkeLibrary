@@ -79,6 +79,7 @@ const Store = (() => {
   // ---------- GitHub
   async function gh(path, o = {}) {
     const h = { Accept: o.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, tok = o.token ?? ends?.token; if (tok && !o.anon) h.Authorization = 'Bearer ' + tok; if (o.body) h['Content-Type'] = 'application/json';
+    if (!o.method) path += (path.includes('?') ? '&' : '?') + 't=' + Date.now(); // never a saved copy
     let r; try { r = await fetch(API + path, { method: o.method || 'GET', headers: h, body: o.body && JSON.stringify(o.body), cache: 'no-store' }); } catch { throw { code: 'offline' }; }
     if (r.ok) return o.raw ? r.text() : r.json(); const e = await r.json().catch(() => ({})); throw { status: r.status, code: r.status === 401 ? 'key' : r.status === 403 && /rate limit/i.test(e.message || '') || r.status === 429 ? 'slow' : r.status === 403 || r.status === 404 && o.body ? 'noaccess' : r.status === 409 || r.status === 422 ? 'raced' : r.status === 404 ? 'missing' : 'github', message: e.message };
   }
@@ -123,10 +124,18 @@ const Store = (() => {
     const p = ro ? null : await kept('pending'); if (p) try { const { o, b } = JSON.parse(td.decode(await unlock(e.dek, p))), O = new Map(m), B = new Map(m); for (const [k, v] of Object.entries(o)) v === null ? O.delete(k) : O.set(k, v); for (const [k, v] of Object.entries(b)) v === null ? B.delete(k) : B.set(k, v); m = merge(B, O, base); } catch { keep('pending', null); }
     tell(); show(m); if (dirty()) later(200); if (ro) say('failed', { code: 'key' });
   }
-  async function signIn(pw, stay) { const f = await readFam(); if (!f) throw { code: 'nosetup' }; const kek = await kekOf(pw, un64(f.salt), f.iter); try { await enter(kek, f); } catch (e) { throw e.name === 'OperationError' ? { code: 'wrong' } : e; } await keep('kek', stay ? kek : null); }
-  async function signOut() { if (dirty() && !readOnly) await save(); await keep('kek', null); await keep('pending', null); ends = fam = null; base = new Map(); head = null; readOnly = false; clearTimeout(timer); tell(); await loadPublic(); }
+  // For a minute or so after a password change GitHub can hand out the old key file, so look again before calling a password wrong.
+  async function settle(kekFor) {
+    for (let n = 0, f, kek, salt; ; n++) {
+      f = await readFam(); if (!f) throw { code: 'nosetup' }; if (f.salt !== salt) { kek = await kekFor(f); salt = f.salt; }
+      try { await enter(kek, f); return kek; } catch (e) { if (e.name !== 'OperationError' || n >= 2) throw e; } await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+  const remember = (kek, f) => Promise.all([keep('kek', kek), keep('fam', kek && f)]);
+  async function signIn(pw, stay) { let kek; try { kek = await settle(f => kekOf(pw, un64(f.salt), f.iter)); } catch (e) { throw e.name === 'OperationError' ? { code: 'wrong' } : e; } await remember(stay ? kek : null, fam); }
+  async function signOut() { if (dirty() && !readOnly) await save(); await remember(null); await keep('pending', null); ends = fam = null; base = new Map(); head = null; readOnly = false; clearTimeout(timer); tell(); await loadPublic(); }
   async function loadPublic() { let t; for (const u of [RAW + 'library.json', 'library.json']) try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) { t = await r.json(); break; } } catch { } if (!t) throw { message: 'The library could not be loaded. Check your connection and reload the page.' }; show(toMap(t)); }
-  async function start(h) { on = h; tell(); const kek = await kept('kek'); if (kek) try { const f = await readFam(); if (f) return await enter(kek, f); } catch (e) { if (e.name === 'OperationError') { await keep('kek', null); setTimeout(() => say('signedout'), 600); } else setTimeout(() => say('cantopen', e), 600); } await loadPublic(); }
+  async function start(h) { on = h; tell(); const kek = await kept('kek'); if (kek) try { const mine = await kept('fam'), f = await readFam(); if (f && mine && f.salt !== mine.salt) try { return await enter(kek, mine); } catch (e) { if (e.name !== 'OperationError') throw e; } if (f) return await settle(() => kek); } catch (e) { if (e.name === 'OperationError') { await remember(null); setTimeout(() => say('signedout'), 600); } else setTimeout(() => say('cantopen', e), 600); } await loadPublic(); }
 
   // ---------- first setup, and changing the keys or the password
   const box = async (kek, s) => lock(kek, te.encode(JSON.stringify(s))), famFile = (salt, b) => JSON.stringify({ v: 1, iter: ITER, salt: b64(salt), box: b });
@@ -135,7 +144,7 @@ const Store = (() => {
     const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), s = { dek: b64(raw), token, ai: ai || null }, now = await tip({ token }), f = famFile(salt, await box(kek, s));
     await commit({ 'family.json': f, 'library.enc': await sealLib(dek, m), 'library.json': publicOf(m) }, now, 'Set up family editing', { token }); await enterAfter(kek, f, stay);
   }
-  const enterAfter = async (kek, f, stay) => { await keep('kek', stay ? kek : null); for (let i = 0; ; i++) try { return await enter(kek, JSON.parse(f)); } catch (e) { if (i > 3) throw e; await new Promise(r => setTimeout(r, 700)); } };
+  const enterAfter = async (kek, f, stay) => { await remember(stay ? kek : null, JSON.parse(f)); for (let i = 0; ; i++) try { return await enter(kek, JSON.parse(f)); } catch (e) { if (i > 3) throw e; await new Promise(r => setTimeout(r, 700)); } };
   async function setKeys(ch) { // ch: {token} and/or {ai}
     if (!isOpen()) throw { code: 'wrong' }; const s = { ...ends.raw, ...ch }, f = famFile(un64(fam.salt), await box(ends.kek, s)).replace(/"iter":\d+/, `"iter":${fam.iter}`), token = s.token, was = ends; if (!readOnly && dirty()) await (ch.token ? stashNow() : save()); const now = await tip({ token }); if (!same((await readFam())?.salt, fam.salt)) throw { code: 'changed' };
     await commit({ 'family.json': f }, now, 'Update the family keys', { token }); await enterAfter(was.kek, f, !!(await kept('kek')));
