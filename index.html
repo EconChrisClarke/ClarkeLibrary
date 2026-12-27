@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.anthropic.com https://openlibrary.org; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>The Clarke Library</title>
+<meta name="description" content="Walk through a thatched cottage and an economics office, and browse the books on their shelves.">
+<meta property="og:title" content="The Clarke Library"><meta property="og:type" content="website">
+<meta property="og:description" content="Walk through a thatched cottage and an economics office, and browse the books on their shelves.">
+<meta property="og:url" content="https://econchrisclarke.github.io/ClarkeLibrary/"><meta property="og:image" content="https://econchrisclarke.github.io/ClarkeLibrary/preview.png">
+<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700;800&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home">The Clarke Library</a>
+  <div class="find"><label class="vh" for="q">Search books</label><input id="q" type="search" placeholder="Find a book or author" autocomplete="off"></div>
+  <button id="menuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">Menu</button>
+  <div id="menu" hidden></div>
+</header>
+<main id="view" tabindex="-1"><p class="loading">Lighting the lamps…</p></main>
+<div id="hand" hidden></div>
+<div id="pill" role="status" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<script src="store.js"></script>
+<script src="ai.js"></script>
+<script src="art.js"></script>
+<script src="cottage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
