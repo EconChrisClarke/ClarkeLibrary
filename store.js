@@ -36,7 +36,7 @@ const Store = (() => {
   };
 
   // ---------- what the public may see
-  const KEEP = ['id', 'num', 't', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr', 'tm', 'col', 'lc', 'h', 'w', 'lay', 'on', 'deco', 'lp', 'k', 'name', 'top', 'front'], SHOWN = ['t', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr'];
+  const KEEP = ['id', 'num', 't', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr', 'tm', 'col', 'lc', 'h', 'w', 'lay', 'on', 'np', 'deco', 'lp', 'k', 'name', 'top', 'front'], SHOWN = ['t', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr'];
   // Everything except the children's names and books marked family only. v 1 left out notes and reading dates; an older file is compared by its own rules.
   function publicOf(m, v = 2) {
     const more = v > 1 ? ['dc', 'n', 'ci'] : [], pv = m.get('docs/private') || {}, words = (pv.words || []).map(w => w.replace(/[^\p{L}\p{N} '-]/gu, '')).filter(Boolean), re = words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})(?=(?:['’]?s)?(?!\\p{L}))`, 'giu') : null;

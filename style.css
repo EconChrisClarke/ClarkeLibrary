@@ -92,3 +92,4 @@ label.f small{font-weight:400;color:#6d5236}label.f.warn input{background:#fff2c
 .arr li:has([data-pub]){flex-wrap:wrap}.arr li input[data-pub]{flex:1 1 100%;margin-left:0}.arr li:has([data-pub]) input[data-n]{flex:1 1 160px}
 
 .shot.slim{min-height:84px;margin-bottom:16px}label.f small.was{color:#0d6b52;font-weight:600}.mh{margin:14px 0 6px}
+.hows{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;margin-bottom:6px}.how{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;background:#fffaf0;color:var(--ink);text-align:center;font-size:15px;line-height:1.2}.how svg{width:76px;height:57px}

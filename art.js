@@ -19,8 +19,9 @@ const Art = (() => {
   // --- how a book looks: photo-matched values when we have them, a steady stand-in when we don't
   const volume = t => { const m = String(t).match(/^(.*?)[,:]?\s*\b(?:Vol(?:ume|s)?\.?|Book|#)\s*#?([IVXLC]+|\d+|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\b[:.,]?\s*(.*)$/i); if (m) return { head: m[1].trim(), n: m[2], rest: m[3].trim() }; const r = String(t).match(/^(.{6,}?),? ([IVXL]+):\s*(.+)$/); return r ? { head: r[1], n: r[2], rest: r[3] } : null; };
   const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  let CAP = 0; // the headroom for books standing on a pile
   let FIT = 1; // how much thicker or thinner to draw standing books, so a shelf looks full
-  const look = b => { const l = look0(b); return FIT === 1 || b.lay ? l : { ...l, w: Math.round(l.w * FIT) }; };
+  const look = b => { const l = look0(b); return FIT === 1 && !CAP || b.lay ? l : { ...l, w: Math.round(l.w * FIT), h: CAP ? Math.min(l.h, CAP) : l.h }; };
   function look0(b) {
     if (b._l && b._lt === b.t) return b._l;
     const v = volume(b.t), key = v ? v.head : (b.a || '') + '|' + (b.pub || ''), h = hash(key), ht = hash(b.t);
@@ -102,7 +103,7 @@ const Art = (() => {
   function flat(b, x, y, len, th) {
     const { col, lc } = look(b), [fs, s] = fit(spineTitle(b), len - 34, 14.5, 11);
     return R(x + 1, y + 1, len - 2, th - 2, mix(col, 1.08)) + R(x + 1, y + th * .72, len - 2, th * .28 - 1, mix(col, .62)) + R(x + 7, y + 3, 3, th - 6, '#d8a84a') + R(x + len - 10, y + 3, 3, th - 6, '#d8a84a')
-      + `<text class="fl" x="${x + len / 2}" y="${y + th / 2}" font-size="${fs.toFixed(1)}" fill="${lc}">${esc(s)}</text><rect class="edge" x="${x + 1}" y="${y + 1}" width="${len - 2}" height="${th - 2}" rx="2" fill="none" ${ink(2.2)}/>`
+      + `<text class="fl" x="${x + len / 2}" y="${y + th / 2}" font-size="${Math.min(fs, th * .64).toFixed(1)}" fill="${lc}">${esc(s)}</text><rect class="edge" x="${x + 1}" y="${y + 1}" width="${len - 2}" height="${th - 2}" rx="2" fill="none" ${ink(2.2)}/>`
       + (b.dc || +b.tm ? P(`M${x + len} ${y + th * .3}h9v6h-9z`, '#c8322b', ink(1.2)) : '');
   }
   const flower = (a, b) => [0, 72, 144, 216, 288].map(d => `<ellipse cx="${a}" cy="${b - 5}" rx="3.6" ry="5" fill="#f0604c" transform="rotate(${d} ${a} ${b})" ${ink(1)}/>`).join('') + C(a, b, 2.4, '#ffd97a');
@@ -178,7 +179,7 @@ const Art = (() => {
     const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = []; let x = 40, last = { x: 40, w: 60, top: FL };
     const tag = (b, s, name) => `<g class="bk${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${s}</g>`;
     const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') : `${b.t}${b.a ? ', ' + b.a : ''}`;
-    const slot = (i, sx, sy) => { slots.push({ i, x: sx, y: sy }); };
+    const slot = (i, sx, sy, how, say) => { slots.push({ i, x: sx, y: sy, how, say }); };
     const topOf = (from, w) => Math.min(FL, ...hot.filter(q => q.x < from + w && q.x + q.w > from).map(q => q.top));
     let i = 0;
     while (i < items.length) {
@@ -191,12 +192,12 @@ const Art = (() => {
       }
       if (b.lay === 'over' && !b.k) { overs.push([b, x + gap + 10]); i++; continue; } // lies across the tops of the books after it
       if (b.lay === 'flat' && !b.k) {
-        const g = []; while (i < items.length && items[i].lay === 'flat' && !items[i].k && g.length < STACK) g.push([i, items[i++]]);
+        const g = [], head = i, run = items.slice(i).findIndex((q, n) => q.lay !== 'flat' || q.k || n && q.np), all = run < 0 ? items.length - i : run, most = all <= 13 ? 13 : STACK; while (i < items.length && items[i].lay === 'flat' && !items[i].k && !(g.length && items[i].np) && g.length < most) g.push([i, items[i++]]);
         const up = []; const deco = []; while (i < items.length && (items[i].on && items[i].lay !== 'flat' || items[i].k && (items[i].top || items[i].front) && items[i + 1]?.on)) { if (items[i].k && (items[i].top || items[i].front)) deco.push([up.length, items[i++]]); else up.push([i, items[i++]]); }
-        const lens = g.map(([, q]) => look(q).h), th = g.map(([, q]) => look(q).w), upW = up.reduce((s, [, q]) => s + (q.k ? T[q.k].w : look(q).w), 0) + up.length * gap;
+        const lens = g.map(([, q]) => look(q).h), raw = g.map(([, q]) => look(q).w), sumH = raw.reduce((a, c) => a + c, 0), tall = Math.max(0, ...up.map(([, q]) => q.k ? 60 : look(q).h)), squeeze = Math.min(1, 268 / sumH, tall ? Math.max(292 - tall, 21 * g.length) / sumH : 1), th = raw.map(t => t * squeeze), upW = up.reduce((s, [, q]) => s + (q.k ? T[q.k].w : look(q).w), 0) + up.length * gap;
         const L = Math.max(...lens, upW), ends = [], hgt = th.reduce((a, c) => a + c, 0); x += gap; let y = FL - hgt;
-        g.forEach(([n, q], j) => { slot(n, j % 2 ? x + L + 2 : x - 4, y); out.push(tag(q, flat(q, x + (L - Math.max(lens[j], upW)) / 2, y, Math.max(lens[j], upW), th[j]), name(q))); y += th[j]; });
-        let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60); const lw = q.k ? T[q.k].w : look(q).w; out.push(tag(q, q.k ? T[q.k].d(ux, FL - hgt) : spine(q, ux, FL - hgt), name(q))); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k ? 50 : look(q).h) }); ux += lw; ends.push(ux); }
+        if (gap) slot(head, x - gap / 2, FL - 74, 'beside', 'Put it left of the pile, before ' + name(items[head])); g.forEach(([n, q], j) => { slot(n, j ? j % 2 ? x + L + 2 : x - 4 : x + L * (up.length ? 1 : .5) + 2, j ? y : y - 16, 'pile', (j ? 'Lay it in the pile, on ' : 'Lay it on the pile, on ') + name(q)); out.push(tag(q, flat(q, x + (L - Math.max(lens[j], upW)) / 2, y, Math.max(lens[j], upW), th[j]), name(q))); y += th[j]; });
+        CAP = up.length ? Math.max(90, 294 - hgt) : 0; let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60, 'up', 'Stand it on the pile, before ' + name(q)); const lw = q.k ? T[q.k].w : look(q).w; out.push(tag(q, q.k ? T[q.k].d(ux, FL - hgt) : spine(q, ux, FL - hgt), name(q))); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k ? 50 : look(q).h) }); ux += lw; ends.push(ux); } CAP = 0;
         hot.push({ x, w: L, top: FL - hgt }); for (const [n, q] of deco) { const t = T[q.k] || T.bell, px = Math.max(36, (ends[n - 1] || x + 20) - t.w * .8); fronts.push(tag(q, t.d(px, q.top ? topOf(px + 4, t.w - 8) : FL - hgt), name(q))); } last = { x, w: Math.max(L, ux - x) }; x += Math.max(L, ux - x) + 6; continue;
       }
       x += gap; if (gap) slot(i, x - gap / 2, FL - 74);
@@ -216,7 +217,7 @@ const Art = (() => {
     const edge = o.edge || mix(wood, 1.3); g += R(0, FL, W, o.edge ? 14 : 7, edge) + P(`M1.5 1.5H${W - 1.5}V${H - 1.5}H1.5ZM26 ${TOP}H${W - 26}V${FL}H26ZM0 ${FL + (o.edge ? 14 : 7)}H${W}M8 40v300M18 60v220M${W - 9} 50v280M${W - 18} 90v200`, 'none', ink(2.4));
     let grain = ''; for (let k = 40; k < W - 200; k += 330) grain += `M${k} 374h210M${k + 20} 384h120`; g += P(grain, 'none', `stroke="${mix(wood, .6)}" stroke-width="2"`);
     }
-    const plus = o.add ? slots.map((s, n) => `<g class="plus" data-slot="${s.i}" role="button" tabindex="0" aria-label="${esc(s.i < items.length ? 'Put it before ' + name(items[s.i]) : 'Put it at the right end')}" style="animation-delay:${(n % 7) * .12}s"><circle cx="${s.x}" cy="${s.y}" r="24" fill="transparent"/><circle class="pc" cx="${s.x}" cy="${s.y}" r="${items[s.i]?.lay === 'flat' ? 11 : 16}"/><path d="M${s.x - 6} ${s.y}h12M${s.x} ${s.y - 6}v12"/></g>`).join('') : '';
+    const plus = o.add ? slots.map((s, n) => `<g class="plus" data-slot="${s.i}" data-how="${s.how || ''}" role="button" tabindex="0" aria-label="${esc(s.say || (s.i < items.length ? 'Put it before ' + name(items[s.i]) : 'Put it at the right end'))}" style="animation-delay:${(n % 7) * .12}s"><circle cx="${s.x}" cy="${s.y}" r="24" fill="transparent"/><circle class="pc" cx="${s.x}" cy="${s.y}" r="${s.how === 'pile' ? 11 : 16}"/><path d="M${s.x - 6} ${s.y}h12M${s.x} ${s.y - 6}v12"/></g>`).join('') : '';
     const empty = items.length || o.add ? '' : `<text class="spn" x="${W / 2}" y="200" font-size="20" fill="#f7ecd2">Nothing here yet</text>`;
     return { w: W, h: H, svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(o.label || 'Shelf')}">${g}${empty}${out.join('')}${fronts.join('')}${plus}</svg>` };
   }
