@@ -90,3 +90,5 @@ label.f small{font-weight:400;color:#6d5236}label.f.warn input{background:#fff2c
 #pill.failed{border-color:#e0705c;border-radius:10px;font-weight:500}#pill button{min-height:36px;padding:4px 12px;box-shadow:none}
 .arr input[data-pub]{flex:1 1 180px}
 .arr li:has([data-pub]){flex-wrap:wrap}.arr li input[data-pub]{flex:1 1 100%;margin-left:0}.arr li:has([data-pub]) input[data-n]{flex:1 1 160px}
+
+.shot.slim{min-height:84px;margin-bottom:16px}label.f small.was{color:#0d6b52;font-weight:600}.mh{margin:14px 0 6px}

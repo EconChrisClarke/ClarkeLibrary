@@ -37,8 +37,9 @@ const Store = (() => {
 
   // ---------- what the public may see
   const KEEP = ['id', 'num', 't', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr', 'tm', 'col', 'lc', 'h', 'w', 'lay', 'on', 'deco', 'lp', 'k', 'name', 'top', 'front'], SHOWN = ['t', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr'];
-  function publicOf(m) {
-    const pv = m.get('docs/private') || {}, words = (pv.words || []).map(w => w.replace(/[^\p{L}\p{N} '-]/gu, '')).filter(Boolean), re = words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})(?=(?:['’]?s)?(?!\\p{L}))`, 'giu') : null;
+  // Everything except the children's names and books marked family only. v 1 left out notes and reading dates; an older file is compared by its own rules.
+  function publicOf(m, v = 2) {
+    const more = v > 1 ? ['dc', 'n', 'ci'] : [], pv = m.get('docs/private') || {}, words = (pv.words || []).map(w => w.replace(/[^\p{L}\p{N} '-]/gu, '')).filter(Boolean), re = words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})(?=(?:['’]?s)?(?!\\p{L}))`, 'giu') : null;
     const named = s => { if (!re || !s) return false; let t = String(s); for (const a of pv.allow || []) t = t.split(a).join(''); re.lastIndex = 0; return re.test(t); }, tidy = s => re ? String(s ?? '').replace(re, 'Kid') : s, pick = (o, ks) => { const r = {}; for (const k of ks) if (o[k] !== undefined && o[k] !== null && o[k] !== '') r[k] = o[k]; return r; };
     const out = { rooms: {}, cases: {}, shelves: {} }, sorted = [...m.keys()].sort();
     for (const p of sorted) {
@@ -47,11 +48,11 @@ const Store = (() => {
       else if (k === 'cases') out.cases[id] = { ...pick(d, ['kind', 'wood', 'style']), name: tidy(d.name) };
       else if (k === 'shelves' && id !== 'removed') out.shelves[id] = {
         case: d.case, ord: d.ord, name: tidy(d.name), known: true, items: (d.items || []).filter(b => !b.hide && !SHOWN.some(f => named(b[f]))).map(b => {
-          const q = pick(b, KEEP); if (b.k) q.name = tidy(b.name); if (b.dc && !q.tm) q.tm = 1; const fl = b.fl === '*' ? SHOWN : String(b.fl || '').split(','), f = SHOWN.filter(x => fl.includes(x) && q[x] !== undefined); if (f.length) q.fl = f.join(','); return q;
+          const q = pick(b, [...KEEP, ...more]); for (const k of more) if (q[k]) q[k] = tidy(q[k]); if (b.k) q.name = tidy(b.name); if (b.dc && !q.tm) q.tm = 1; const fl = b.fl === '*' ? [...SHOWN, ...more] : String(b.fl || '').split(','), f = [...SHOWN, ...more].filter(x => fl.includes(x) && q[x] !== undefined); if (f.length) q.fl = f.join(','); return q;
         })
       };
     }
-    return JSON.stringify(out);
+    return JSON.stringify(v > 1 ? { v, ...out } : out);
   }
 
   // ---------- two people at once: keep both sets of changes
@@ -117,12 +118,12 @@ const Store = (() => {
   // ---------- library.json is the catalog, and anyone who can write to the repository (Claude, on request) may edit it directly.
   // library.enc adds what visitors don't see. When the two differ, library.json wins for everything it shows, and private details stay put.
   function takeIn(F, P1) {
-    const P0 = JSON.parse(publicOf(F)), m = new Map(F), gone = [], stray = [], full = new Map(), was = new Map(), now = new Set();
+    const P0 = JSON.parse(publicOf(F, P1.v || 1)), m = new Map(F), gone = [], stray = [], full = new Map(), was = new Map(), now = new Set();
     for (const [p, d] of F) if (p.startsWith('shelves/')) for (const x of d.items || []) full.set(x.id, x);
     for (const s of Object.values(P0.shelves)) for (const x of s.items) was.set(x.id, x);
     for (const s of Object.values(P1.shelves)) for (const x of s.items || []) now.add(x.id);
     const patch = (d, a, b, skip = []) => { d = { ...d }; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!skip.includes(k) && !same(a[k], b[k])) { if (b[k] === undefined) delete d[k]; else d[k] = b[k]; } return d; };
-    const item = y => { const f = full.get(y.id), x = was.get(y.id); return !f ? y : x ? patch(f, x, y) : { ...f, ...y }; };
+    const item = y => { const f = full.get(y.id), x = was.get(y.id); return !f ? y : x ? patch(f, x, y) : (({ hide, ...r }) => r)({ ...f, ...y }); };
     for (const k of ['rooms', 'cases', 'shelves']) {
       for (const [id, a] of Object.entries(P0[k])) if (!P1[k][id]) { if (k === 'shelves') stray.push(...(m.get('shelves/' + id).items || []).filter(x => !was.has(x.id) && !now.has(x.id))); m.delete(k + '/' + id); }
       for (const [id, b] of Object.entries(P1[k])) {
