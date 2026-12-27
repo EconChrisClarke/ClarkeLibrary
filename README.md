@@ -16,13 +16,13 @@ The site has no server. The `main` branch holds the page. The `data` branch hold
 
 | Branch | File | What it holds |
 |---|---|---|
-| `data` | `library.json` | What visitors see, written from an allowed list of fields |
-| `data` | `library.enc` | The full library, encrypted (AES-256-GCM) |
+| `data` | `library.json` | The catalog. Everyone can read it, and it can be edited directly (see `edit.py`) |
+| `data` | `library.enc` | The same catalog plus private notes and names, encrypted (AES-256-GCM). Where the two differ, `library.json` wins |
 | `data` | `family.json` | The keys for reading and saving, encrypted with a key derived from the family password (PBKDF2-SHA-256, 1,000,000 rounds) |
-| `data` | `fixes.json` | Changes requested in a chat with Claude, waiting for a signed-in device to make them. Shelf ids and book numbers only |
 | `main` | `store.js` | Encryption, saving, and merging when two people edit at once |
 | `main` | `cottage.js`, `art.js` | The drawings: house, rooms, bookcases, books and trinkets |
 | `main` | `app.js`, `ai.js`, `style.css`, `index.html` | The page itself |
+| `main` | `edit.py` | Edits the catalog from the command line |
 | `main` | `library.json` | A starting copy, used only if the `data` branch can't be reached |
 
 `exceljs.min.js` is [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0 (MIT license), used for the spreadsheet download. ISBN look-ups use [Open Library](https://openlibrary.org/).

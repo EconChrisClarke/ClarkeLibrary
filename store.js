@@ -83,7 +83,7 @@ const Store = (() => {
     let r; try { r = await fetch(API + path, { method: o.method || 'GET', headers: h, body: o.body && JSON.stringify(o.body), cache: 'no-store' }); } catch { throw { code: 'offline' }; }
     if (r.ok) return o.raw ? r.text() : r.json(); const e = await r.json().catch(() => ({})); throw { status: r.status, code: r.status === 401 ? 'key' : r.status === 403 && /rate limit/i.test(e.message || '') || r.status === 429 ? 'slow' : r.status === 403 || r.status === 404 && o.body ? 'noaccess' : r.status === 409 || r.status === 422 ? 'raced' : r.status === 404 ? 'missing' : 'github', message: e.message };
   }
-  const file = async (name, ref, o) => { try { return await gh(`/contents/${name}?ref=${ref}`, { raw: true, ...o }); } catch (e) { if (['key', 'noaccess', 'slow'].includes(e.code)) { const r = await fetch(RAW + name, { cache: 'no-store' }).catch(() => null); if (r?.ok) return r.text(); } throw e; } };
+  const file = async (name, ref, o) => { try { return await gh(`/contents/${name}?ref=${ref}`, { raw: true, ...o }); } catch (e) { if (['key', 'noaccess', 'slow'].includes(e.code)) { const r = await fetch(RAW.replace(/data\/$/, ref + '/') + name, { cache: 'no-store' }).catch(() => null); if (r?.ok) return r.text(); } throw e; } };
   const tip = async o => (await gh('/git/ref/heads/' + BR, o)).object.sha;
   async function commit(files, parent, msg, o) {
     const tree = []; for (const [path, content] of Object.entries(files)) tree.push({ path, mode: '100644', type: 'blob', sha: (await gh('/git/blobs', { method: 'POST', body: { content, encoding: 'utf-8' }, ...o })).sha });
@@ -101,7 +101,7 @@ const Store = (() => {
     if (busy) return busy; if (!isOpen() || !dirty()) return; clearTimeout(timer);
     busy = (async () => {
       for (let n = 0; ; n++) try {
-        const now = await tip(); if (now !== head) { const theirs = await openLib(ends.dek, await file('library.enc', now)), m = merge(base, cur, theirs); base = theirs; head = now; lastPub = null; show(m); if (!dirty()) break; }
+        const now = await tip(); if (now !== head) { const theirs = await openFull(ends.dek, now), m = merge(base, cur, theirs); base = theirs; head = now; lastPub = null; show(m); if (!dirty()) break; }
         const mine = cur, files = { 'library.enc': await sealLib(ends.dek, mine) }, pub = publicOf(mine); if (pub !== lastPub) files['library.json'] = pub;
         head = await commit(files, head, 'Update the library'); base = mine; lastPub = pub; break;
       } catch (e) { if (e.code === 'raced' && n < 5) { await new Promise(r => setTimeout(r, 300 + Math.random() * 900)); continue; } if (e.name === 'OperationError') e = { code: 'changed' }; throw e; }
@@ -110,31 +110,34 @@ const Store = (() => {
     catch (e) { busy = null; say('failed', e); if (!['key', 'noaccess', 'changed'].includes(e.code)) timer = setTimeout(saveQuiet, Math.min(60000, 4000 * 2 ** tries++)); throw e; }
   }
   const saveQuiet = () => save()?.catch?.(() => { });
-  async function refresh() { if (!isOpen() || busy || document.hidden) return; if (dirty()) return saveQuiet(); try { const now = await tip(); if (now === head || busy || dirty()) return; const t = await openLib(ends.dek, await file('library.enc', now)); if (busy || dirty()) return; head = now; base = t; lastPub = null; show(t); fixes(); } catch (e) { if (e.name === 'OperationError') say('failed', { code: 'changed' }); } }
+  async function refresh() { if (!isOpen() || busy || document.hidden) return; if (dirty()) return saveQuiet(); try { const now = await tip(); if (now === head || busy || dirty()) return; const t = await openFull(ends.dek, now); if (busy || dirty()) return; head = now; base = t; lastPub = null; show(t); } catch (e) { if (e.name === 'OperationError') say('failed', { code: 'changed' }); } }
   setInterval(refresh, 60000); addEventListener('focus', refresh); addEventListener('online', saveQuiet); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (isOpen() && dirty()) saveQuiet(); } else refresh(); });
   addEventListener('beforeunload', e => { if (isOpen() && dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
-  // ---------- changes asked for in the Claude chat. Claude can't open the locked library, so it leaves a to-do list (fixes.json, public:
-  // book numbers and shelf ids, never anything private) and the next signed-in device does each one once.
-  function applyFix(m, ops) {
-    m = new Map(m); const S_ = id => m.get('shelves/' + id), items = (id, l) => m.set('shelves/' + id, { ...S_(id), items: l }), home = id => { for (const [p, d] of m) if (p.startsWith('shelves/') && d.items?.some(x => x.id === id)) return p.slice(8); };
-    const drop = (to, xs, after) => { const l = (S_(to).items || []).slice(), i = after === 'start' ? 0 : l.findIndex(x => x.id === after) + 1 || l.length; l.splice(i, 0, ...xs); items(to, l); };
-    const DO = {
-      set: (p, f) => { if (!m.has(p)) return; const d = { ...m.get(p) }; for (const [k, v] of Object.entries(f)) v === null ? delete d[k] : d[k] = v; m.set(p, d); },
-      make: (p, d) => { if (!m.has(p)) m.set(p, d); },
-      book: (id, f) => { const s = home(id); if (s) items(s, S_(s).items.map(x => { if (x.id !== id) return x; const y = { ...x, ...f }; for (const k in y) if (y[k] === null) delete y[k]; return y; })); },
-      add: (to, after, x) => { if (S_(to) && !home(x.id)) drop(to, [x], after); },
-      move: (ids, to, after) => { if (!S_(to)) return; const xs = []; for (const id of ids) { const s = home(id); if (!s) continue; xs.push(S_(s).items.find(x => x.id === id)); items(s, S_(s).items.filter(x => x.id !== id)); } drop(to, xs, after); },
-      join: (from, to) => { if (!S_(from) || !S_(to)) return; items(to, [...(S_(to).items || []), ...(S_(from).items || [])]); m.delete('shelves/' + from); },
-      unshelf: id => { if (S_(id) && !S_(id).items?.length) m.delete('shelves/' + id); }
-    };
-    for (const [op, ...a] of ops) DO[op]?.(...copy(a)); return m;
+  // ---------- library.json is the catalog, and anyone who can write to the repository (Claude, on request) may edit it directly.
+  // library.enc adds what visitors don't see. When the two differ, library.json wins for everything it shows, and private details stay put.
+  function takeIn(F, P1) {
+    const P0 = JSON.parse(publicOf(F)), m = new Map(F), gone = [], stray = [], full = new Map(), was = new Map(), now = new Set();
+    for (const [p, d] of F) if (p.startsWith('shelves/')) for (const x of d.items || []) full.set(x.id, x);
+    for (const s of Object.values(P0.shelves)) for (const x of s.items) was.set(x.id, x);
+    for (const s of Object.values(P1.shelves)) for (const x of s.items || []) now.add(x.id);
+    const patch = (d, a, b, skip = []) => { d = { ...d }; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!skip.includes(k) && !same(a[k], b[k])) { if (b[k] === undefined) delete d[k]; else d[k] = b[k]; } return d; };
+    const item = y => { const f = full.get(y.id), x = was.get(y.id); return !f ? y : x ? patch(f, x, y) : { ...f, ...y }; };
+    for (const k of ['rooms', 'cases', 'shelves']) {
+      for (const [id, a] of Object.entries(P0[k])) if (!P1[k][id]) { if (k === 'shelves') stray.push(...(m.get('shelves/' + id).items || []).filter(x => !was.has(x.id) && !now.has(x.id))); m.delete(k + '/' + id); }
+      for (const [id, b] of Object.entries(P1[k])) {
+        const p = k + '/' + id, a = P0[k][id], f = F.get(p); if (a && same(a, b)) continue; if (!a || !f) { m.set(p, k === 'shelves' ? { ...b, items: (b.items || []).map(item) } : b); continue; }
+        const d = patch(f, a, b, k === 'rooms' ? ['name'] : k === 'shelves' ? ['items'] : []); if (k === 'rooms' && a.name !== b.name) { if (f.pub || f.name !== a.name) d.pub = b.name; else d.name = b.name; }
+        if (k === 'shelves' && !same(a.items, b.items)) { const l = (b.items || []).map(item), o = f.items || []; o.forEach((x, i) => { if (was.has(x.id) || now.has(x.id)) return; let at = 0; for (let j = i - 1; j >= 0; j--) { const n = l.findIndex(q => q.id === o[j].id); if (n >= 0) { at = n + 1; break; } } l.splice(at, 0, x); }); d.items = l; }
+        m.set(p, d);
+      }
+    }
+    for (const id of was.keys()) if (!now.has(id) && !full.get(id).k) gone.push(full.get(id));
+    const rm = m.get('shelves/removed') || { case: '', ord: 0, name: 'Removed books', known: true, xl: ['', '', ''], head: [], items: [] }, kept_ = (rm.items || []).filter(x => !now.has(x.id)); if (gone.length || kept_.length !== (rm.items || []).length) m.set('shelves/removed', { ...rm, items: [...kept_, ...gone] });
+    if (stray.length) { const ar = m.get('shelves/arrivals') || { case: '', ord: 0, name: 'New arrivals', known: true, xl: ['', '', ''], head: [], items: [] }; m.set('shelves/arrivals', { ...ar, items: [...(ar.items || []), ...stray] }); }
+    return m;
   }
-  async function fixes() {
-    if (!isOpen() || readOnly) return; let l; try { l = JSON.parse(await file('fixes.json', head)).fixes; } catch { return; }
-    if (!isOpen()) return; const p = cur.get('docs/private') || {}, todo = l.filter(f => !(p.fixes || []).includes(f.id)); if (!todo.length) return;
-    let m = cur; for (const f of todo) m = applyFix(m, f.ops); m = new Map(m); m.set('docs/private', { ...p, fixes: [...(p.fixes || []), ...todo.map(f => f.id)] }); show(m); stash(); later(300); on.fixed?.(todo.map(f => f.say));
-  }
+  async function openFull(dek, ref, o) { const [e, p] = await Promise.all([file('library.enc', ref, o), file('library.json', ref, o)]), F = await openLib(dek, e); let P; try { P = JSON.parse(p); } catch { throw { message: 'The catalog file can’t be read just now. Try again in a few minutes.' }; } return takeIn(F, P); }
 
   // ---------- signing in and out
   const readFam = async () => { try { return JSON.parse(await file('family.json', BR, { anon: true })); } catch (e) { if (e.code === 'missing') return null; throw e; } };
@@ -142,9 +145,9 @@ const Store = (() => {
   async function enter(kek, f) {
     const s = JSON.parse(td.decode(await unlock(kek, f.box))), e = { kek, dek: await dekOf(un64(s.dek)), token: s.token, ai: s.ai || null, raw: s }; let now, ro = false;
     try { now = await tip({ token: e.token }); } catch (x) { if (x.code === 'offline') throw x; if (x.code !== 'key' && x.code !== 'noaccess') throw x; ro = true; now = BR; }
-    let m = await openLib(e.dek, await file('library.enc', now, ro ? { anon: true } : { token: e.token })); ends = e; fam = f; readOnly = ro; base = m; head = now; lastPub = null; tries = 0;
+    let m = await openFull(e.dek, now, ro ? { anon: true } : { token: e.token }); ends = e; fam = f; readOnly = ro; base = m; head = now; lastPub = null; tries = 0;
     const p = ro ? null : await kept('pending'); if (p) try { const { o, b } = JSON.parse(td.decode(await unlock(e.dek, p))), O = new Map(m), B = new Map(m); for (const [k, v] of Object.entries(o)) v === null ? O.delete(k) : O.set(k, v); for (const [k, v] of Object.entries(b)) v === null ? B.delete(k) : B.set(k, v); m = merge(B, O, base); } catch { keep('pending', null); }
-    tell(); show(m); if (dirty()) later(200); if (ro) say('failed', { code: 'key' }); else fixes();
+    tell(); show(m); if (dirty()) later(200); if (ro) say('failed', { code: 'key' });
   }
   // For a minute or so after a password change GitHub can hand out the old key file, so look again before calling a password wrong.
   async function settle(kekFor) {
@@ -173,8 +176,8 @@ const Store = (() => {
   }
   async function setPassword(pw) { // a signed-in device already holds the key, so the old password isn't needed
     if (!isOpen()) throw { code: 'wrong' }; const f0 = await readFam(); let s; try { s = JSON.parse(td.decode(await unlock(ends.kek, f0.box))); } catch { throw { code: 'changed' }; } if (dirty()) await save(); await refresh();
-    const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), now = await tip(), m = await openLib(ends.dek, await file('library.enc', now)), f = famFile(salt, await box(kek, { ...s, dek: b64(raw) }));
+    const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), now = await tip(), m = await openFull(ends.dek, now), f = famFile(salt, await box(kek, { ...s, dek: b64(raw) }));
     await commit({ 'family.json': f, 'library.enc': await sealLib(dek, m) }, now, 'Change the family password'); await enterAfter(kek, f, !!(await kept('kek')));
   }
-  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, _t: { applyFix, merge, publicOf, toMap, cur: () => cur } };
+  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, _t: { takeIn, merge, publicOf, toMap, cur: () => cur } };
 })();
