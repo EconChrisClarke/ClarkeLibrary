@@ -19,6 +19,7 @@ The site has no server. The `main` branch holds the page. The `data` branch hold
 | `data` | `library.json` | What visitors see, written from an allowed list of fields |
 | `data` | `library.enc` | The full library, encrypted (AES-256-GCM) |
 | `data` | `family.json` | The keys for reading and saving, encrypted with a key derived from the family password (PBKDF2-SHA-256, 1,000,000 rounds) |
+| `data` | `fixes.json` | Changes requested in a chat with Claude, waiting for a signed-in device to make them. Shelf ids and book numbers only |
 | `main` | `store.js` | Encryption, saving, and merging when two people edit at once |
 | `main` | `cottage.js`, `art.js` | The drawings: house, rooms, bookcases, books and trinkets |
 | `main` | `app.js`, `ai.js`, `style.css`, `index.html` | The page itself |

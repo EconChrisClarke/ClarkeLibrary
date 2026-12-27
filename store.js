@@ -110,9 +110,31 @@ const Store = (() => {
     catch (e) { busy = null; say('failed', e); if (!['key', 'noaccess', 'changed'].includes(e.code)) timer = setTimeout(saveQuiet, Math.min(60000, 4000 * 2 ** tries++)); throw e; }
   }
   const saveQuiet = () => save()?.catch?.(() => { });
-  async function refresh() { if (!isOpen() || busy || document.hidden) return; if (dirty()) return saveQuiet(); try { const now = await tip(); if (now === head || busy || dirty()) return; const t = await openLib(ends.dek, await file('library.enc', now)); if (busy || dirty()) return; head = now; base = t; lastPub = null; show(t); } catch (e) { if (e.name === 'OperationError') say('failed', { code: 'changed' }); } }
+  async function refresh() { if (!isOpen() || busy || document.hidden) return; if (dirty()) return saveQuiet(); try { const now = await tip(); if (now === head || busy || dirty()) return; const t = await openLib(ends.dek, await file('library.enc', now)); if (busy || dirty()) return; head = now; base = t; lastPub = null; show(t); fixes(); } catch (e) { if (e.name === 'OperationError') say('failed', { code: 'changed' }); } }
   setInterval(refresh, 60000); addEventListener('focus', refresh); addEventListener('online', saveQuiet); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (isOpen() && dirty()) saveQuiet(); } else refresh(); });
   addEventListener('beforeunload', e => { if (isOpen() && dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- changes asked for in the Claude chat. Claude can't open the locked library, so it leaves a to-do list (fixes.json, public:
+  // book numbers and shelf ids, never anything private) and the next signed-in device does each one once.
+  function applyFix(m, ops) {
+    m = new Map(m); const S_ = id => m.get('shelves/' + id), items = (id, l) => m.set('shelves/' + id, { ...S_(id), items: l }), home = id => { for (const [p, d] of m) if (p.startsWith('shelves/') && d.items?.some(x => x.id === id)) return p.slice(8); };
+    const drop = (to, xs, after) => { const l = (S_(to).items || []).slice(), i = after === 'start' ? 0 : l.findIndex(x => x.id === after) + 1 || l.length; l.splice(i, 0, ...xs); items(to, l); };
+    const DO = {
+      set: (p, f) => { if (!m.has(p)) return; const d = { ...m.get(p) }; for (const [k, v] of Object.entries(f)) v === null ? delete d[k] : d[k] = v; m.set(p, d); },
+      make: (p, d) => { if (!m.has(p)) m.set(p, d); },
+      book: (id, f) => { const s = home(id); if (s) items(s, S_(s).items.map(x => { if (x.id !== id) return x; const y = { ...x, ...f }; for (const k in y) if (y[k] === null) delete y[k]; return y; })); },
+      add: (to, after, x) => { if (S_(to) && !home(x.id)) drop(to, [x], after); },
+      move: (ids, to, after) => { if (!S_(to)) return; const xs = []; for (const id of ids) { const s = home(id); if (!s) continue; xs.push(S_(s).items.find(x => x.id === id)); items(s, S_(s).items.filter(x => x.id !== id)); } drop(to, xs, after); },
+      join: (from, to) => { if (!S_(from) || !S_(to)) return; items(to, [...(S_(to).items || []), ...(S_(from).items || [])]); m.delete('shelves/' + from); },
+      unshelf: id => { if (S_(id) && !S_(id).items?.length) m.delete('shelves/' + id); }
+    };
+    for (const [op, ...a] of ops) DO[op]?.(...copy(a)); return m;
+  }
+  async function fixes() {
+    if (!isOpen() || readOnly) return; let l; try { l = JSON.parse(await file('fixes.json', head)).fixes; } catch { return; }
+    if (!isOpen()) return; const p = cur.get('docs/private') || {}, todo = l.filter(f => !(p.fixes || []).includes(f.id)); if (!todo.length) return;
+    let m = cur; for (const f of todo) m = applyFix(m, f.ops); m = new Map(m); m.set('docs/private', { ...p, fixes: [...(p.fixes || []), ...todo.map(f => f.id)] }); show(m); stash(); later(300); on.fixed?.(todo.map(f => f.say));
+  }
 
   // ---------- signing in and out
   const readFam = async () => { try { return JSON.parse(await file('family.json', BR, { anon: true })); } catch (e) { if (e.code === 'missing') return null; throw e; } };
@@ -122,7 +144,7 @@ const Store = (() => {
     try { now = await tip({ token: e.token }); } catch (x) { if (x.code === 'offline') throw x; if (x.code !== 'key' && x.code !== 'noaccess') throw x; ro = true; now = BR; }
     let m = await openLib(e.dek, await file('library.enc', now, ro ? { anon: true } : { token: e.token })); ends = e; fam = f; readOnly = ro; base = m; head = now; lastPub = null; tries = 0;
     const p = ro ? null : await kept('pending'); if (p) try { const { o, b } = JSON.parse(td.decode(await unlock(e.dek, p))), O = new Map(m), B = new Map(m); for (const [k, v] of Object.entries(o)) v === null ? O.delete(k) : O.set(k, v); for (const [k, v] of Object.entries(b)) v === null ? B.delete(k) : B.set(k, v); m = merge(B, O, base); } catch { keep('pending', null); }
-    tell(); show(m); if (dirty()) later(200); if (ro) say('failed', { code: 'key' });
+    tell(); show(m); if (dirty()) later(200); if (ro) say('failed', { code: 'key' }); else fixes();
   }
   // For a minute or so after a password change GitHub can hand out the old key file, so look again before calling a password wrong.
   async function settle(kekFor) {
@@ -154,5 +176,5 @@ const Store = (() => {
     const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), now = await tip(), m = await openLib(ends.dek, await file('library.enc', now)), f = famFile(salt, await box(kek, { ...s, dek: b64(raw) }));
     await commit({ 'family.json': f, 'library.enc': await sealLib(dek, m) }, now, 'Change the family password'); await enterAfter(kek, f, !!(await kept('kek')));
   }
-  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, _t: { merge, publicOf, toMap, cur: () => cur } };
+  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, _t: { applyFix, merge, publicOf, toMap, cur: () => cur } };
 })();

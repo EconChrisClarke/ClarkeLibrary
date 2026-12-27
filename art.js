@@ -171,7 +171,7 @@ const Art = (() => {
   // --- one shelf, full size. Returns the picture and where the plus signs go.
   const TOP = 34, FL = 342, H = 400, STACK = 10;
   function shelf(items, wood, o = {}) {
-    const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = []; let x = 40, last = { x: 40, w: 60, top: FL };
+    const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = []; let x = 40, last = { x: 40, w: 60, top: FL };
     const tag = (b, s, name) => `<g class="bk${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${s}</g>`;
     const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') : `${b.t}${b.a ? ', ' + b.a : ''}`;
     const slot = (i, sx, sy) => { slots.push({ i, x: sx, y: sy }); };
@@ -185,6 +185,7 @@ const Art = (() => {
         else { const px = Math.max(36, last.x + last.w - t.w * (b.k === 'board' ? .62 : .8)), y = topOf(px + 4, t.w - 8); fronts.push(tag(b, t.d(px, y), name(b))); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : 60) }); }
         i++; continue;
       }
+      if (b.lay === 'over' && !b.k) { overs.push([b, x + gap + 10]); i++; continue; } // lies across the tops of the books after it
       if (b.lay === 'flat' && !b.k) {
         const g = []; while (i < items.length && items[i].lay === 'flat' && !items[i].k && g.length < STACK) g.push([i, items[i++]]);
         const up = []; const deco = []; while (i < items.length && (items[i].on && items[i].lay !== 'flat' || items[i].k && (items[i].top || items[i].front) && items[i + 1]?.on)) { if (items[i].k && (items[i].top || items[i].front)) deco.push([up.length, items[i++]]); else up.push([i, items[i++]]); }
@@ -199,6 +200,7 @@ const Art = (() => {
       else { const l = look(b); out.push(tag(b, b.lay === 'face' ? face(b, x, FL) : spine(b, x, FL), name(b))); hot.push({ x, w: l.w, top: FL - l.h }); last = { x, w: l.w }; x += l.w; }
       i++;
     }
+    for (const [b, ox] of overs) { const l = look(b), px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flat(b, px, y, l.h, th), name(b))); hot.push({ x: px, w: l.h, top: y }); }
     if (o.add) { slot(items.length, x + 30, FL - 74); x += 60; }
     const W = Math.max(o.minW || 0, x + 34);
     // the case around the books
@@ -216,11 +218,12 @@ const Art = (() => {
   // --- small books for bookcases seen from across the room
   const RAINBOW = ['#4f9a4a', '#e07b2f', '#e0a93c', '#c9508a', '#5a7fc0', '#d95a48', '#8a6ab0'];
   function row(items, x, base, w, h, big) {
-    const bs = items.filter(b => !b.front && !b.top); if (!bs.length) return '';
+    const over = new Map(), bs = []; for (const b of items) if (!b.front && !b.top) { if (b.lay === 'over') over.set(bs.length, b); else bs.push(b); } if (!bs.length) return '';
     const units = []; for (let i = 0; i < bs.length; i++) { const b = bs[i]; if (b.lay === 'flat' && !b.k) { const g = []; while (i < bs.length && bs[i].lay === 'flat' && !bs[i].k && g.length < 6) g.push(bs[i++]); i--; units.push({ g, w: 70 }); } else units.push({ b, w: b.k ? 34 : b.lay === 'face' ? 60 : look(b).w }); }
     const tot = units.reduce((s, u) => s + u.w, 0), sc = Math.min(w / tot, big ? .34 : .3), vs = (h - 3) / 292; let o = '', cx = x;
     for (const u of units) {
-      const uw = u.w * sc;
+      const uw = u.w * sc, ov = u.b && over.get(bs.indexOf(u.b));
+      if (ov) { const at = bs.indexOf(u.b), hi = Math.max(...bs.slice(at, at + 5).map(q => q.k ? 60 : look(q).h)), th = 3; o += R((cx + 1).toFixed(1), Math.max(base - h, base - Math.min(h - 2, hi * vs) - th).toFixed(1), Math.min(look(ov).h * sc, x + w - cx).toFixed(1), th, look(ov).col, `stroke="${K}" stroke-width=".6"`); }
       if (u.g) { const th = Math.min(4.5, (h - 4) / u.g.length); u.g.forEach((b, j) => { o += R(cx.toFixed(1), (base - th * (u.g.length - j)).toFixed(1), Math.max(uw, 12).toFixed(1), th.toFixed(1), look(b).col, `stroke="${K}" stroke-width=".6"`); }); }
       else if (u.b.k) o += C(cx + uw / 2, base - 4, Math.min(4, uw / 2), '#e0a93c', `stroke="${K}" stroke-width=".7"`);
       else { const l = look(u.b), bh = Math.min(h - 2, l.h * vs); o += R(cx.toFixed(1), (base - bh).toFixed(1), uw.toFixed(1), bh.toFixed(1), l.col, `stroke="${K}" stroke-width=".6"`); if (uw > 4) o += R((cx + uw * .2).toFixed(1), (base - bh * .8).toFixed(1), (uw * .5).toFixed(1), 1.2, lum(l.col) > .5 ? '#7a4a22' : '#ffd97a'); }
@@ -230,11 +233,11 @@ const Art = (() => {
   }
   const plants = (x, y) => P(`M${x} ${y}h26l-4 -16h-18z`, '#b8603c', ink(1.6)) + P(`M${x + 13} ${y - 15}q-20 -4 -22 -26 18 4 22 26 -4 -22 6 -36 8 18 -4 36 6 -20 24 -22 -4 20 -26 22`, '#4f8a45', ink(1.5));
   // furniture that holds books. All stand on y=0 and grow upward.
-  function caseSize(c, sh) { if (c.kind === 'case') { const n = Math.max(3, sh.length); return { w: n > 5 ? 176 : 164, h: Math.min(322, 70 + n * 42) }; } return { piano: { w: 206, h: 190 }, table: { w: 104, h: 160 }, night: { w: 104, h: 150 } }[c.kind] || { w: 150, h: 200 }; }
+  function caseSize(c, sh) { if (c.kind === 'case') { const n = Math.max(2, sh.length); return { w: n > 5 ? 176 : 164, h: Math.min(322, 70 + n * 42) }; } return { piano: { w: 206, h: 190 }, table: { w: 104, h: 160 }, night: { w: 104, h: 150 } }[c.kind] || { w: 150, h: 200 }; }
   function furniture(c, sh, x, y) {
     const { w, h } = caseSize(c, sh), wd = okHex(c.wood) ? c.wood : '#7f4b36', dk = mix(wd, .68); let o = '';
     if (c.kind === 'case') {
-      const tops = sh.filter(s => s.ord === 0), rows = sh.filter(s => s.ord !== 0), n = Math.max(rows.length, 3), ih = (h - 34) / n;
+      const tops = sh.filter(s => s.ord === 0), rows = sh.filter(s => s.ord !== 0), n = Math.max(rows.length, 2), ih = (h - 34) / n;
       o += R(x, y - h, w, h, wd, ink(3)) + R(x + 10, y - h + 16, w - 20, h - 30, dk, ink(2)) + R(x - 5, y - h - 6, w + 10, 13, mix(wd, 1.16), ink(2.6)) + R(x - 3, y - 13, w + 6, 13, mix(wd, .84), ink(2.4));
       for (let i = 0; i < n; i++) { const b = y - h + 18 + ih * (i + 1); if (rows[i]) o += row(rows[i].items, x + 13, b - 3, w - 26, ih - 9); o += R(x + 10, b - 3, w - 20, 5, c.style === 'rainbow' ? RAINBOW[i % 7] : mix(wd, 1.12), ink(1.4)); }
       for (const s of tops) o += row(s.items, x + 14, y - h - 6, w - 30, 40, 1);
