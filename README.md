@@ -21,6 +21,7 @@ The site has no server. The `main` branch holds the page. The `data` branch hold
 | `data` | `family.json` | The keys for reading and saving, encrypted with a key derived from the family password (PBKDF2-SHA-256, 1,000,000 rounds) |
 | `main` | `store.js` | Encryption, saving, and merging when two people edit at once |
 | `main` | `cottage.js`, `art.js` | The drawings: house, rooms, bookcases, books and trinkets |
+| `main` | `looks.js` | Placing trinkets, changing how a book looks, and framing a shelf photo |
 | `main` | `move.js` | Next bookcase, the list of shelves, and dragging books |
 | `main` | `app.js`, `ai.js`, `style.css`, `index.html` | The page itself |
 | `main` | `edit.py` | Edits the catalog from the command line |

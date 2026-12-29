@@ -37,9 +37,9 @@ const Store = (() => {
 
   // ---------- what the public may see
   const KEEP = ['id', 'num', 't', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr', 'tm', 'col', 'lc', 'h', 'w', 'lay', 'on', 'np', 'deco', 'lp', 'k', 'name', 'top', 'front'], SHOWN = ['t', 'a', 'tr', 'il', 'pub', 'ed', 'y1', 'y2', 'pg', 'gr'];
-  // Everything except the children's names. Older files are compared by their own rules: v 1 left out notes and reading dates, v 1 and 2 left out books marked family only.
+  // Everything except the children's names. Older files are compared by their own rules: v 1 left out notes and reading dates, v 1 and 2 left out books marked family only, v 1 to 3 had no title color, lettering or trinket shift.
   function publicOf(m, v = V) {
-    const more = v > 1 ? ['dc', 'n', 'ci'] : [], pv = m.get('docs/private') || {}, words = (pv.words || []).map(w => w.replace(/[^\p{L}\p{N} '-]/gu, '')).filter(Boolean), re = words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})(?=(?:['’]?s)?(?!\\p{L}))`, 'giu') : null;
+    const more = v > 1 ? ['dc', 'n', 'ci'] : [], looks = v > 3 ? ['fc', 'ff', 'dx'] : [], pv = m.get('docs/private') || {}, words = (pv.words || []).map(w => w.replace(/[^\p{L}\p{N} '-]/gu, '')).filter(Boolean), re = words.length ? new RegExp(`(?<!\\p{L})(${words.join('|')})(?=(?:['’]?s)?(?!\\p{L}))`, 'giu') : null;
     const named = s => { if (!re || !s) return false; let t = String(s); for (const a of pv.allow || []) t = t.split(a).join(''); re.lastIndex = 0; return re.test(t); }, tidy = s => re ? String(s ?? '').replace(re, 'Kid') : s, pick = (o, ks) => { const r = {}; for (const k of ks) if (o[k] !== undefined && o[k] !== null && o[k] !== '') r[k] = o[k]; return r; };
     const out = { rooms: {}, cases: {}, shelves: {} }, sorted = [...m.keys()].sort();
     for (const p of sorted) {
@@ -48,7 +48,7 @@ const Store = (() => {
       else if (k === 'cases') out.cases[id] = { ...pick(d, ['kind', 'wood', 'style']), name: tidy(d.name) };
       else if (k === 'shelves' && id !== 'removed') out.shelves[id] = {
         case: d.case, ord: d.ord, name: tidy(d.name), known: true, items: (d.items || []).filter(b => !(v < 3 && b.hide) && !SHOWN.some(f => named(b[f]))).map(b => {
-          const q = pick(b, [...KEEP, ...more]); for (const k of more) if (q[k]) q[k] = tidy(q[k]); if (b.k) q.name = tidy(b.name); if (b.dc && !q.tm) q.tm = 1; const fl = b.fl === '*' ? [...SHOWN, ...more] : String(b.fl || '').split(','), f = [...SHOWN, ...more].filter(x => fl.includes(x) && q[x] !== undefined); if (f.length) q.fl = f.join(','); return q;
+          const q = pick(b, [...KEEP, ...looks, ...more]); for (const k of more) if (q[k]) q[k] = tidy(q[k]); if (b.k) q.name = tidy(b.name); if (b.dc && !q.tm) q.tm = 1; const fl = b.fl === '*' ? [...SHOWN, ...more] : String(b.fl || '').split(','), f = [...SHOWN, ...more].filter(x => fl.includes(x) && q[x] !== undefined); if (f.length) q.fl = f.join(','); return q;
         })
       };
     }
@@ -96,7 +96,7 @@ const Store = (() => {
   const dirty = () => { for (const [p, d] of cur) if (base.get(p) !== d && !same(base.get(p), d)) return true; for (const p of base.keys()) if (!cur.has(p)) return true; return false; };
   // V = the format of library.json. A page left open for hours can be running older code, which would quietly undo newer data. So a page that meets
   // a newer V than its own stops saving and asks to be refreshed. (catalog.enc used to be library.enc: the new name stops pages from before this rule.)
-  const V = 3, ENC = 'catalog.enc'; let seen = V, legacy = false, force = false;
+  const V = 4, ENC = 'catalog.enc'; let seen = V, legacy = false, force = false;
   const say = (s, e) => on.status?.(s, e); let lastPub = null, stashT;
   const stash = () => { clearTimeout(stashT); stashT = setTimeout(stashNow, 150); };
   async function stashNow() { clearTimeout(stashT); if (!isOpen()) return; if (!dirty()) return keep('pending', null); const o = {}, b = {}; for (const p of new Set([...cur.keys(), ...base.keys()])) if (!same(cur.get(p), base.get(p))) { o[p] = cur.get(p) ?? null; b[p] = base.get(p) ?? null; } await keep('pending', await lock(ends.dek, te.encode(JSON.stringify({ o, b })))); }

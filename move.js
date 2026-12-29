@@ -32,8 +32,10 @@ async function putDown(sid, where) {
   try {
     if (!live.length) throw { message: 'Someone else has moved that already.' };
     const moved = live.map(b => { const { on, np, ...q } = JSON.parse(JSON.stringify(b)); if (where?.rise && q.lay === 'flat') rise(q); return q; }), undo = [...new Set([from, sid])].map(k => [k, JSON.parse(JSON.stringify(S.shelves[k].items))]);
-    if (from === sid) { const was = S.shelves[sid].items, l = JSON.parse(JSON.stringify(was)), rest = settlePiles(l, l.filter(b => !ids.includes(b.id))); insert(rest, JSON.parse(JSON.stringify(moved)), where); if (JSON.stringify(rest) === JSON.stringify(was)) return render(true); }
-    dropId = ids[0]; await moveTo(from, sid, moved, where); noteShelf(sid); render(true);
+    if (from === sid && where?.cx == null) { const was = S.shelves[sid].items, l = JSON.parse(JSON.stringify(was)), rest = settlePiles(l, l.filter(b => !ids.includes(b.id))); insert(rest, JSON.parse(JSON.stringify(moved)), where); if (JSON.stringify(rest) === JSON.stringify(was)) return render(true); }
+    const t = moved.length === 1 && moved[0].k ? moved[0] : null; if (t && where?.cx == null) { delete t.top; delete t.front; delete t.dx; }
+    dropId = ids[0]; if (t && where?.cx != null) { if (from !== sid) await moveTo(from, sid, moved, null); await change('shelves/' + sid, d => { d.items = placeTrinket(d.items, d.items.find(q => q.id === t.id) || t, where.cx, where.how, sid); }); } else await moveTo(from, sid, moved, where);
+    if (!t) noteShelf(sid); else if (cur().p === 'shelf' && cur().id === sid) toy = { sid, id: t.id }; render(true);
     toast(from === sid ? 'Moved.' : `Moved to ${S.shelves[sid].name}.`, async () => { for (const [k, l] of undo) await change('shelves/' + k, d => { d.items = l; }); });
   } catch (e) { render(true); toast(why(e)); }
 }
@@ -50,7 +52,13 @@ const Drag = (() => {
     d = { from: zone.sid, items: many, ids: new Set(many.map(q => q.id)), gh, ln, x, y, to: null, spring: null, since: 0, raf: 0 }; document.body.classList.add('dragging'); getSelection()?.removeAllRanges(); tick(); return true;
   }
   const zoneOf = e => { const w = e?.closest?.('.row'); if (w) return { sid: w.dataset.sid, el: w.querySelector('.win'), band: !!e.closest('.band') }; const st = e?.closest?.('.stage.shelf'); return st ? { sid: cur().id, el: st } : null; };
+  function toySpot(z) { // a trinket goes exactly where it's let go: on top, in front, or between
+    const b = d.items[0], t = Art.T[b.k] || Art.T.bell, svg = z.el.querySelector('svg'), k = scaleOf(svg), sb = svg.getBoundingClientRect(), L = layout(z.sid, S.shelves[z.sid].items.filter(q => q.id !== b.id)), cx = Math.max(44, (d.x - sb.left) / k), py = (d.y - sb.top) / k, under = L.pos.filter(p => p.x < cx + t.w / 2 - 6 && p.x + p.w > cx - t.w / 2 + 6);
+    if (!under.length) return null; const top = Math.min(...under.map(p => p.top)), how = py < top + 26 ? 'top' : sits(b) ? 'front' : ''; if (!how) return null;
+    return { where: { cx, how }, mark: { x: sb.left + (cx - t.w / 2) * k, y: sb.top + (how === 'top' ? top : 342) * k - 2, w: t.w * k, h: 4 } };
+  }
   function spotAt(z) { // which gap is nearest, and where to draw the marker
+    if (d.items.length === 1 && d.items[0].k && !z.band) { const q = toySpot(z); if (q) return q; }
     const items = S.shelves[z.sid].items, el = new Map([...z.el.querySelectorAll('.bk')].map(g => [g.dataset.id, g])), box = z.el.getBoundingClientRect(), svg = z.el.querySelector('svg'), k = scaleOf(svg), sb = svg.getBoundingClientRect(), floor = Math.min(box.bottom, sb.top + 342 * k), { x, y } = d;
     const R = b => { const g = el.get(b.id), e = g?.querySelector('.edge') || g; return e ? e.getBoundingClientRect() : null; }, ps = pilesOf(items), units = [], standing = d.items.every(b => !b.k && b.lay !== 'flat');
     for (let i = 0; i < items.length;) {
@@ -67,7 +75,7 @@ const Drag = (() => {
     return { where: { id: u?.id || null, how: u?.pile ? 'beside' : '', rise: !!(p?.up || u?.up) }, mark: tall(Math.min(Math.max(at, box.left + 3), box.right - 5), floor - 150 * k, floor) };
   }
   function tick() {
-    if (!d) return; d.raf = requestAnimationFrame(tick); const { x, y } = d; d.gh.style.transform = `translate(${x}px,${y}px) translate(${x > innerWidth - 90 ? 'calc(-100% - 16px)' : '16px'},-78%) rotate(4deg)`;
+    if (!d) return; d.raf = requestAnimationFrame(tick); const { x, y } = d; d.gh.style.transform = d.items.length === 1 && d.items[0].k ? `translate(${x}px,${y}px) translate(-50%,-88%)` : `translate(${x}px,${y}px) translate(${x > innerWidth - 90 ? 'calc(-100% - 16px)' : '16px'},-78%) rotate(4deg)`;
     const at = document.elementFromPoint(x, y), z = zoneOf(at), sp = at?.closest?.(SPRING);
     // near the edges, the page or the shelf slides along
     const e = 84, v = y < e + 40 ? y - e - 40 : y > innerHeight - e ? y - innerHeight + e : 0; if (v && cur().p !== 'shelf' && !sp) scrollBy(0, v / 6);

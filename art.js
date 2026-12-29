@@ -29,7 +29,7 @@ const Art = (() => {
     const pg = +b.pg || 0;
     const col = okHex(b.col) ? b.col : PAL[(v || (b.a && b.pub) ? h : ht) % PAL.length];
     const l = {
-      col, lc: okHex(b.lc) && Math.abs(lum(b.lc) - lum(col)) > .4 ? b.lc : lum(col) > .52 ? '#3a1c08' : '#ffe6a0',
+      col, lc: okHex(b.fc) ? b.fc : okHex(b.lc) && Math.abs(lum(b.lc) - lum(col)) > .4 ? b.lc : lum(col) > .52 ? '#3a1c08' : '#ffe6a0',
       w: b.w || (b.lay === 'flat' ? 26 : Math.round(Math.min(60, Math.max(28, pg ? 24 + pg / 24 : 30 + ht % 11)))),
       h: b.h || (b.lay === 'flat' ? 200 + ht % 26 : small ? 176 + h % 16 : 206 + h % 54 + ht % 6),
       deco: b.deco || ((b.h || 200) < 172 ? 'rules' : small ? 'plain' : ['bands', 'bands', 'label', 'rules'][h % 4]), v
@@ -54,6 +54,8 @@ const Art = (() => {
   }
   const volNum = b => { const v = look(b).v; return v ? (WORDS[v.n.toLowerCase()] || v.n) : ''; };
   const CH = .52; // average glyph width of the spine face, in ems
+  const FACE = { sans: 'style="font-family:&quot;Alegreya Sans&quot;,Arial,sans-serif;font-weight:800"', ital: 'style="font-family:Georgia,&quot;Times New Roman&quot;,serif;font-style:italic;font-weight:700"', type: 'style="font-family:&quot;Courier New&quot;,Courier,monospace;font-weight:700;letter-spacing:-.08em"' }; let LET = ''; // the lettering of the book being drawn
+  const lettered = (b, f) => { LET = FACE[b.ff] || ''; const s = f(); LET = ''; return s; };
   function fit(t, len, max, min = 10.5) {
     let fs = Math.min(max, len / (t.length * CH));
     if (fs >= min) return [fs, t];
@@ -66,15 +68,17 @@ const Art = (() => {
       for (let i = 1; i < ws.length; i++) { const d = Math.max(ws.slice(0, i).join(' ').length, ws.slice(i).join(' ').length); if (d < bd) { bd = d; best = i; } }
       const L = [ws.slice(0, best).join(' '), ws.slice(best).join(' ')], cap = Math.min(15, w * .38);
       const f = Math.min(...L.map(s => fit(s, len, cap, 9.5)[0]));
-      if (f > one) return L.map((s, i) => `<text class="sp" transform="translate(${cx + (i ? -1 : 1) * f * .5} ${cy}) rotate(90)" font-size="${f.toFixed(1)}" fill="${col}">${esc(fit(s, len, f, Math.min(f, 9.5))[1])}</text>`).join('');
+      if (f > one) return L.map((s, i) => `<text class="sp" ${LET} transform="translate(${cx + (i ? -1 : 1) * f * .5} ${cy}) rotate(90)" font-size="${f.toFixed(1)}" fill="${col}">${esc(fit(s, len, f, Math.min(f, 9.5))[1])}</text>`).join('');
     }
     const [fs, s] = fit(t, len, Math.min(20, w * .62));
-    return `<text class="sp" transform="translate(${cx} ${cy}) rotate(90)" font-size="${fs.toFixed(1)}" fill="${col}">${esc(s)}</text>`;
+    return `<text class="sp" ${LET} transform="translate(${cx} ${cy}) rotate(90)" font-size="${fs.toFixed(1)}" fill="${col}">${esc(s)}</text>`;
   }
   const hatch = (x, y, w, h, s = 5) => { let d = ''; for (let i = 0; i < h; i += s) d += `M${x} ${y + i + 4}l${w} -4`; return P(d, 'none', `stroke="${K}" stroke-width="1" opacity=".6"`); };
   const unread = t => /^\(|not legible|illegible/i.test(t || '');
 
-  function spine(b, x, base) {
+  const spine = (b, x, base) => lettered(b, () => spine0(b, x, base)), flat = (b, ...r) => lettered(b, () => flat0(b, ...r)), face = (b, x, base) => lettered(b, () => face0(b, x, base));
+  const star = (x, y, r, f) => P('M' + Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .45 : r; return `${(x + Math.cos(a) * q).toFixed(1)} ${(y + Math.sin(a) * q).toFixed(1)}`; }).join('L') + 'z', f, ink(.9));
+  function spine0(b, x, base) {
     const { col, lc, w, h, deco } = look(b), y = base - h, gold = lum(col) > .52 ? mix(lc, 1) : '#ffd97a', vn = volNum(b);
     let o = R(x + 1, y + 1, w - 2, h - 1, mix(col, 1.08)) + R(x + w * .74, y + 1, w * .26 - 1, h - 1, mix(col, .58)) + (lum(col) > .52 ? '' : hatch(x + w * .64, y + 8, w * .11, h - 14, 5));
     let top = 26, bot = 28;
@@ -83,7 +87,7 @@ const Art = (() => {
       for (const v of [h - 40, h - 14]) o += R(x - .5, y + v, w + 1, 5, mix(col, 1.25), ink(1.4)) + R(x + 3, y + v + 1.8, w * .5, 1.3, gold);
       const paper = okHex(b.lp) ? b.lp : b.deco === 'label' && okHex(b.lc) ? mix(b.lc, 1.16) : '#f3d9ae';
       o += R(x + 4.5, y + 13, w - 9, lh, paper, ink(1.6)) + `<rect x="${x + 7}" y="${y + 15.5}" width="${w - 14}" height="${lh - 5}" fill="none" stroke="#8a4a22" stroke-width=".8"/>`;
-      o += vtext(spineTitle(b), x + w / 2, y + 13 + lh / 2, lh - 14, w - 5, lum(paper) < .45 ? '#ffe6a0' : '#2a1208');
+      o += vtext(spineTitle(b), x + w / 2, y + 13 + lh / 2, lh - 14, w - 5, okHex(b.fc) ? b.fc : lum(paper) < .45 ? '#ffe6a0' : '#2a1208');
       if (vn) o += `<text class="spn" x="${x + w / 2 - 1}" y="${y + h - 21}" font-size="${String(vn).length > 3 ? 9 : 12}" fill="${gold}">${esc(vn)}</text>`;
     } else if (deco === 'band') {
       const by = y + h * .62, bh = h * .24, p = okHex(b.lp) ? b.lp : '#a3283a';
@@ -91,8 +95,13 @@ const Art = (() => {
     } else {
       if (deco === 'bands') for (const v of [9, 20, h - 24, h - 13]) o += R(x - .5, y + v, w + 1, 5, mix(col, 1.2), ink(1.4)) + R(x + 3, y + v + 1.8, w * .5, 1.3, gold);
       else if (deco === 'rules') { top = 19; bot = 21; for (const v of [11, 15, h - 17, h - 13]) o += R(x + 3, y + v, w - 6, 1.6, gold); }
+      else if (deco === 'half') { const p = okHex(b.lp) ? b.lp : mix(col, lum(col) > .4 ? .5 : 1.4), e = Math.min(46, h * .2); for (const v of [1, h - e]) o += R(x + 2, y + v, w - 4, e - 1, p); o += R(x + 2, y + e, w - 4, 2, gold) + R(x + 2, y + h - e - 2, w - 4, 2, gold); top = e + 4; bot = e + 4; }
+      else if (deco === 'ornate') { o += `<rect x="${x + 4.5}" y="${y + 7}" width="${w - 9}" height="${h - 13}" rx="2" fill="none" stroke="${gold}" stroke-width="1.8"/><rect x="${x + 7.5}" y="${y + 25}" width="${w - 15}" height="${h - 49}" fill="none" stroke="${gold}" stroke-width=".9"/>`; for (const v of [16, h - 15]) o += P(`M${x + w / 2} ${y + v - 6}l5 6-5 6-5-6z`, gold); top = 28; bot = 28; }
+      else if (deco === 'stars') { for (const v of [15, h - 15]) o += star(x + w / 2, y + v, Math.min(9, w * .3), gold); if (w > 38) for (const v of [29, h - 29]) o += star(x + w * .3, y + v, 4, gold) + star(x + w * .7, y + v, 4, gold); top = w > 38 ? 38 : 28; bot = top; }
+      else if (deco === 'flowers') { for (const v of [16, h - 14]) o += flower(x + w / 2, y + v); top = 30; bot = 28; }
+      else if (deco === 'stripe') { const p = okHex(b.lp) ? b.lp : lum(col) > .5 ? '#a3283a' : '#f3d9ae', id = 'z' + hash(b.id + b.t + p + w + h); o += `<clipPath id="${id}"><rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="26"/><rect x="${x + 2}" y="${y + h - 30}" width="${w - 4}" height="28"/></clipPath><g clip-path="url(#${id})">` + P(Array.from({ length: Math.ceil((w + 30) / 12) }, (_, i) => [0, h - 32].map(v => `M${x + i * 12 - 30} ${y + v + 32}l32 -32h6l-32 32z`).join('')).join(''), p) + `</g>` + R(x + 2, y + 28, w - 4, 1.8, gold) + R(x + 2, y + h - 32, w - 4, 1.8, gold); top = 33; bot = 35; }
       else { o += R(x + 2, y + 2, w - 4, 11, mix(col, lum(col) > .5 ? .72 : 1.35)); top = 18; bot = 16; }
-      if (vn) { bot = 46; o += `<text class="spn" x="${x + w / 2 - 1}" y="${y + h - 32}" font-size="${String(vn).length > 3 ? 9 : 13}" fill="${lc}">${esc(vn)}</text>`; }
+      if (vn) { const vy = Math.max(32, bot + 6); bot = vy + 14; o += `<text class="spn" x="${x + w / 2 - 1}" y="${y + h - vy}" font-size="${String(vn).length > 3 ? 9 : 13}" fill="${lc}">${esc(vn)}</text>`; }
       o += vtext(spineTitle(b), x + w / 2 - 1, y + top + (h - top - bot) / 2, h - top - bot - 8, w, lc);
     }
     if (unread(b.t)) o += `<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 5" opacity=".7"/>`;
@@ -100,20 +109,21 @@ const Art = (() => {
     if (b.dc || +b.tm) o += P(`M${x + w * .3} ${y}v-9h7v9z`, '#c8322b', ink(1.3)); // read: a ribbon shows
     return o;
   }
-  function flat(b, x, y, len, th) {
+  function flat0(b, x, y, len, th) {
     const { col, lc } = look(b), [fs, s] = fit(spineTitle(b), len - 34, 14.5, 11);
     return R(x + 1, y + 1, len - 2, th - 2, mix(col, 1.08)) + R(x + 1, y + th * .72, len - 2, th * .28 - 1, mix(col, .62)) + R(x + 7, y + 3, 3, th - 6, '#d8a84a') + R(x + len - 10, y + 3, 3, th - 6, '#d8a84a')
-      + `<text class="fl" x="${x + len / 2}" y="${y + th / 2}" font-size="${Math.min(fs, th * .64).toFixed(1)}" fill="${lc}">${esc(s)}</text><rect class="edge" x="${x + 1}" y="${y + 1}" width="${len - 2}" height="${th - 2}" rx="2" fill="none" ${ink(2.2)}/>`
+      + `<text class="fl" ${LET} x="${x + len / 2}" y="${y + th / 2}" font-size="${Math.min(fs, th * .64).toFixed(1)}" fill="${lc}">${esc(s)}</text><rect class="edge" x="${x + 1}" y="${y + 1}" width="${len - 2}" height="${th - 2}" rx="2" fill="none" ${ink(2.2)}/>`
       + (b.dc || +b.tm ? P(`M${x + len} ${y + th * .3}h9v6h-9z`, '#c8322b', ink(1.2)) : '');
   }
   const flower = (a, b) => [0, 72, 144, 216, 288].map(d => `<ellipse cx="${a}" cy="${b - 5}" rx="3.6" ry="5" fill="#f0604c" transform="rotate(${d} ${a} ${b})" ${ink(1)}/>`).join('') + C(a, b, 2.4, '#ffd97a');
-  function face(b, x, base) {
+  function face0(b, x, base) {
     const { col, lc, w, h } = look(b), y = base - h; let o = R(x + 3, y + 3, w - 3, h - 3, K) + R(x, y, w - 4, h, mix(col, 1.06));
     if (b.deco === 'flowers') o += [[13, 17], [68, 19], [41, 11], [14, 174], [66, 180]].map(([p, q]) => flower(x + p, y + q)).join('');
-    else o += `<rect x="${x + 7}" y="${y + 7}" width="${w - 18}" height="${h - 14}" fill="none" stroke="${lc}" stroke-width="1.4"/>`;
+    else if (b.deco === 'stars') o += [[14, 18], [w - 18, 18], [w / 2 - 2, 14], [14, h - 18], [w - 18, h - 18]].map(([p, q]) => star(x + p, y + q, 7, lc)).join('');
+    else if (b.deco !== 'plain') o += `<rect x="${x + 7}" y="${y + 7}" width="${w - 18}" height="${h - 14}" fill="none" stroke="${lc}" stroke-width="1.4"/>`;
     const words = spineTitle(b).split(' '), lines = []; const maxc = Math.floor((w - 20) / 8.6);
     for (const q of words) { const L = lines[lines.length - 1]; if (L && (L + ' ' + q).length <= maxc) lines[lines.length - 1] += ' ' + q; else lines.push(q); }
-    lines.slice(0, 6).forEach((s, i) => { o += `<text class="spn" x="${x + (w - 4) / 2}" y="${y + h * .32 + i * 20}" font-size="${Math.min(17, (w - 18) / (s.length * CH)).toFixed(1)}" fill="${lc}">${esc(s)}</text>`; });
+    lines.slice(0, 6).forEach((s, i) => { o += `<text class="spn" ${LET} x="${x + (w - 4) / 2}" y="${y + h * .32 + i * 20}" font-size="${Math.min(17, (w - 18) / (s.length * CH)).toFixed(1)}" fill="${lc}">${esc(s)}</text>`; });
     if (b.a) { const [fs, s] = fit(String(b.a).split(/[;(]/)[0].trim(), w - 26, 11.5, 8.5); o += R(x + 8, y + h * .72, w - 20, 20, '#f7f1e4', ink(1)) + `<text class="spn" x="${x + (w - 4) / 2}" y="${y + h * .72 + 10}" font-size="${fs.toFixed(1)}" fill="#3a1c08">${esc(s)}</text>`; }
     return o + `<rect class="edge" x="${x}" y="${y}" width="${w - 4}" height="${h}" rx="2" fill="none" ${ink(2.8)}/>`;
   }
@@ -173,10 +183,13 @@ const Art = (() => {
 
   // --- one shelf, full size. Returns the picture and where the plus signs go.
   const TOP = 34, FL = 342, H = 400, STACK = 10;
+  // where a trinket on top of, or in front of, the books sits by itself: near the right end of the book it hangs on
+  const perch = (b, last) => { const t = T[b.k] || T.bell; return b.front ? Math.max(34, last.x + last.w - t.w * .75) : Math.max(36, last.x + last.w - t.w * (b.k === 'board' ? .62 : .8)); };
+  const one = b => { const l = look0(b); return `<svg viewBox="-3 -12 ${l.w + 6} ${l.h + 16}" width="${(l.w + 6) * .62}" height="${(l.h + 16) * .62}" aria-hidden="true">${spine(b, 0, l.h)}</svg>`; };
   const span = items => shelf(items, '#7f4b36').w; // the room the books need at their natural size
   function shelf(items, wood, o = {}) {
     if (o.fill) { const [to, lo, hi] = o.fill, b = items.reduce((n, q) => n + (q.k || q.lay ? 0 : look0(q).w), 0), all = span(items); FIT = b ? Math.min(hi, Math.max(lo, (to - all + b) / b)) : 1; }
-    const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = []; let x = 40, last = { x: 40, w: 60, top: FL };
+    const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = [], perched = [], pos = [], toys = {}; let far = 0; let x = 40, last = { x: 40, w: 60, top: FL };
     const tag = (b, s, name) => `<g class="bk${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${s}</g>`;
     const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') : `${b.t}${b.a ? ', ' + b.a : ''}`;
     const slot = (i, sx, sy, how, say) => { slots.push({ i, x: sx, y: sy, how, say }); };
@@ -185,9 +198,7 @@ const Art = (() => {
     while (i < items.length) {
       const b = items[i];
       if (b.k && (b.front || b.top)) {
-        const t = T[b.k] || T.bell;
-        if (b.front) { fronts.push(tag(b, t.d(Math.max(34, last.x + last.w - t.w * .75), FL), name(b))); }
-        else { const px = Math.max(36, last.x + last.w - t.w * (b.k === 'board' ? .62 : .8)), y = topOf(px + 4, t.w - 8); fronts.push(tag(b, t.d(px, y), name(b))); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : 60) }); }
+        perched.push([b, perch(b, last)]);
         i++; continue;
       }
       if (b.lay === 'over' && !b.k) { overs.push([b, x + gap + 10]); i++; continue; } // lies across the tops of the books after it
@@ -198,16 +209,21 @@ const Art = (() => {
         const L = Math.max(...lens, upW), ends = [], hgt = th.reduce((a, c) => a + c, 0); x += gap; let y = FL - hgt;
         if (gap) slot(head, x - gap / 2, FL - 74, 'beside', 'Put it left of the pile, before ' + name(items[head])); g.forEach(([n, q], j) => { slot(n, j ? j % 2 ? x + L + 2 : x - 4 : x + L * (up.length ? 1 : .5) + 2, j ? y : y - 16, 'pile', (j ? 'Lay it in the pile, on ' : 'Lay it on the pile, on ') + name(q)); out.push(tag(q, flat(q, x + (L - Math.max(lens[j], upW)) / 2, y, Math.max(lens[j], upW), th[j]), name(q))); y += th[j]; });
         CAP = up.length ? Math.max(90, 294 - hgt) : 0; let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60, 'up', 'Stand it on the pile, before ' + name(q)); const lw = q.k ? T[q.k].w : look(q).w; out.push(tag(q, q.k ? T[q.k].d(ux, FL - hgt) : spine(q, ux, FL - hgt), name(q))); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k ? 50 : look(q).h) }); ux += lw; ends.push(ux); } CAP = 0;
-        hot.push({ x, w: L, top: FL - hgt }); for (const [n, q] of deco) { const t = T[q.k] || T.bell, px = Math.max(36, (ends[n - 1] || x + 20) - t.w * .8); fronts.push(tag(q, t.d(px, q.top ? topOf(px + 4, t.w - 8) : FL - hgt), name(q))); } last = { x, w: Math.max(L, ux - x) }; x += Math.max(L, ux - x) + 6; continue;
+        hot.push({ x, w: L, top: FL - hgt }); for (const [n, q] of deco) perched.push([q, Math.max(36, (ends[n - 1] || x + 20) - (T[q.k] || T.bell).w * .8), FL - hgt]); pos.push({ id: items[head].id, i: head, end: i, x, w: Math.max(L, ux - x), top: FL - hgt }); last = { x, w: Math.max(L, ux - x) }; x += Math.max(L, ux - x) + 6; continue;
       }
       x += gap; if (gap) slot(i, x - gap / 2, FL - 74);
-      if (b.k) { const t = T[b.k] || T.bell; out.push(tag(b, t.d(x, FL), name(b))); hot.push({ x, w: t.w, top: FL - 60 }); last = { x, w: t.w }; x += t.w; }
-      else { const l = look(b); out.push(tag(b, b.lay === 'face' ? face(b, x, FL) : spine(b, x, FL), name(b))); hot.push({ x, w: l.w, top: FL - l.h }); last = { x, w: l.w }; x += l.w; }
+      if (b.k) { const t = T[b.k] || T.bell; out.push(tag(b, t.d(x, FL), name(b))); hot.push({ x, w: t.w, top: FL - 60 }); last = { x, w: t.w }; toys[b.id] = last; pos.push({ id: b.id, i, end: i + 1, x, w: t.w, top: FL - 60 }); x += t.w; }
+      else { const l = look(b); out.push(tag(b, b.lay === 'face' ? face(b, x, FL) : spine(b, x, FL), name(b))); hot.push({ x, w: l.w, top: FL - l.h }); last = { x, w: l.w }; pos.push({ id: b.id, i, end: i + 1, x, w: l.w, top: FL - l.h }); x += l.w; }
       i++;
     }
-    for (const [b, ox] of overs) { const l = look(b), px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flat(b, px, y, l.h, th), name(b))); hot.push({ x: px, w: l.h, top: y }); }
+    for (const [b, ox] of overs) { const l = look(b), px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, b.w ? 60 : 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flat(b, px, y, l.h, th), name(b))); hot.push({ x: px, w: l.h, top: y }); }
+    // on top and in front: drawn last, when every book's height is known. Later ones can rest on earlier ones.
+    for (const [b, at, floor] of perched) {
+      const t = T[b.k] || T.bell, px = Math.max(30, at + (+b.dx || 0)); toys[b.id] = { x: px, w: t.w }; far = Math.max(far, px + t.w);
+      if (b.front) fronts.push(tag(b, t.d(px, floor || FL), name(b))); else { const y = topOf(px + 4, t.w - 8); toys[b.id].y = y; fronts.push(tag(b, t.d(px, y), name(b))); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : 60) }); }
+    }
     if (o.add) { slot(items.length, x + 30, FL - 74); x += 60; }
-    FIT = 1; const W = Math.max(x + 34, o.snug ? Math.min(o.minW || 0, Math.max(480, x + 90)) : o.minW || 0);
+    FIT = 1; const W = Math.max(x + 34, far + 34, o.snug ? Math.min(o.minW || 0, Math.max(480, x + 90)) : o.minW || 0);
     // the case around the books
     const back = lum(wood) > .7 ? mix(wood, .8) : mix(wood, .72); let g = ''; if (o.open) g = R(0, FL, W, H - FL, wood) + R(0, FL, W, 12, mix(wood, 1.25)) + P(`M0 ${FL}H${W}M0 ${FL + 12}H${W}M1.5 ${FL}V${H}M${W - 1.5} ${FL}V${H}`, 'none', ink(2.4)); else {
     g = R(0, 0, W, H, wood) + R(26, TOP, W - 52, FL - TOP, back);
@@ -219,7 +235,7 @@ const Art = (() => {
     }
     const plus = o.add ? slots.map((s, n) => `<g class="plus" data-slot="${s.i}" data-how="${s.how || ''}" role="button" tabindex="0" aria-label="${esc(s.say || (s.i < items.length ? 'Put it before ' + name(items[s.i]) : 'Put it at the right end'))}" style="animation-delay:${(n % 7) * .12}s"><circle cx="${s.x}" cy="${s.y}" r="24" fill="transparent"/><circle class="pc" cx="${s.x}" cy="${s.y}" r="${s.how === 'pile' ? 11 : 16}"/><path d="M${s.x - 6} ${s.y}h12M${s.x} ${s.y - 6}v12"/></g>`).join('') : '';
     const empty = items.length || o.add ? '' : `<text class="spn" x="${W / 2}" y="200" font-size="20" fill="#f7ecd2">Nothing here yet</text>`;
-    return { w: W, h: H, svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(o.label || 'Shelf')}">${g}${empty}${out.join('')}${fronts.join('')}${plus}</svg>` };
+    return { w: W, h: H, pos, toys, svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(o.label || 'Shelf')}">${g}${empty}${out.join('')}${fronts.join('')}${plus}</svg>` };
   }
 
   // --- small books for bookcases seen from across the room
@@ -297,5 +313,5 @@ const Art = (() => {
     const bg = R(L, -2000, Q, 2000 + FLR, wall) + P(paper, 'none', `stroke="${mix(wall, .88)}" stroke-width="10"`) + R(L, FLR - 96, Q, 96, mix(wall, .72)) + P(`M${L} ${FLR - 96}h${Q}M${L} ${FLR - 86}h${Q}`, 'none', ink(2)) + R(L, FLR, Q, 2000, '#a8693f') + P(`M${L} ${FLR}h${Q}M${L} ${FLR + 24}h${Q}M${L} ${FLR + 50}h${Q}`, 'none', ink(1.6));
     return { w: W, h: HH, svg: `<svg viewBox="0 ${big ? 0 : 30} ${W} ${big ? HH : 392}" ${big ? `width="${W}" height="${HH}"` : 'preserveAspectRatio="xMidYMax meet"'} ${big ? `role="group" aria-label="${esc(r.name)}"` : 'aria-hidden="true"'}>${bg}${o}</svg>` };
   }
-  return { K, esc, hash, mix, lum, okHex, look, spineTitle, volume, span, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
+  return { K, esc, hash, mix, lum, okHex, look, spineTitle, volume, span, one, perch, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
 })();
