@@ -61,7 +61,10 @@ function sit(items, ids, how, pile) { // turn the picked books: 'stand' | 'flat'
 const putIn = (sid, add, before) => change('shelves/' + sid, d => { const was = d.items; d.items = d.items.filter(b => !add.some(a => a.id === b.id)); settlePiles(was, d.items); insert(d.items, add, before); });
 const takeOut = (sid, ids) => change('shelves/' + sid, d => { const was = d.items; d.items = settlePiles(was, was.filter(b => !ids.includes(b.id))); });
 const after = (sid, id) => { const it = S.shelves[sid]?.items || [], i = it.findIndex(b => b.id === id); return it[i + 1]?.id || null; };
-async function moveTo(from, to, moved, before) { await putIn(to, moved, before); if (from !== to) await takeOut(from, moved.map(b => b.id)); }
+let hush = 0; // while a move is under way, the page waits and is drawn once, when it's done
+async function moveTo(from, to, moved, before) { const ids = moved.map(b => b.id); unbox(moved, S.shelves[from]?.items || []); hush++; try { await putIn(to, moved, before); if (from !== to) await takeOut(from, ids); } finally { hush--; } }
+// a book that goes while others stay behind leaves their box
+const BOX = ['bx', 'bc', 'bh', 'bw', 'bs'], unbox = (going, home) => { const ids = new Set(going.map(b => b.id)); for (const b of going) if (b.bx && home.some(q => q.bx === b.bx && !ids.has(q.id))) for (const k of BOX) delete b[k]; return going; };
 
 let toastT; function toast(msg, undo) {
   const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>`; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, undo ? 9000 : 5000);
@@ -87,7 +90,7 @@ const drawn = {}; // how each shelf was last drawn, so a trinket lands where it'
 const edgeOf = (c, s) => c?.style === 'rainbow' && s.ord ? Art.RAINBOW[(s.ord - 1) % 7] : null;
 function casePage(id) {
   const c = S.cases[id]; if (!c) return home(); const sh = shelvesOf(id), r = roomOf(id), loose = sh.filter(s => !s.known);
-  view.innerHTML = `<div class="wrap">${crumb([['home', 'All rooms'], ...(r ? [['room-' + r.id, r.name]] : [])])}<div class="head"><div><h1>${esc(c.name)}</h1><p>${nn(sum(sh))} on ${(n => n + (n === 1 ? ' shelf' : ' shelves'))(sh.filter(s => s.ord !== 0).length)}${sh.some(s => s.ord === 0) ? ' and the top' : ''}. ${hand ? 'Choose where it goes.' : 'Tap a shelf to see it up close.' + (canEdit ? matchMedia('(pointer:coarse)').matches ? ' To move a book, hold it, then drag.' : ' Drag a book to move it.' : '')}</p></div>${canEdit ? '<div class="acts"><button class="quiet" data-do="arrCase">Arrange shelves</button></div>' : ''}</div>
+  view.innerHTML = `<div class="wrap">${crumb([['home', 'All rooms'], ...(r ? [['room-' + r.id, r.name]] : [])])}<div class="head"><div><h1>${esc(c.name)}</h1><p>${nn(sum(sh))} on ${(n => n + (n === 1 ? ' shelf' : ' shelves'))(sh.filter(s => s.ord !== 0).length)}${sh.some(s => s.ord === 0) ? ' and the top' : ''}. ${hand ? 'Choose where it goes.' : 'Tap a shelf to see it up close.' + (canEdit ? matchMedia('(pointer:coarse)').matches ? ' To move a book, hold it until it lifts. Then drag it, or let go and tap its new spot.' : ' Drag a book to move it, or hold it, let go, and click its new spot.' : '')}</p></div>${canEdit ? '<div class="acts"><button class="quiet" data-do="arrCase">Arrange shelves</button></div>' : ''}</div>
   ${canEdit && loose.length ? `<div class="note"><p>${loose.length === 1 ? 'One shelf’s place' : 'The top-to-bottom order of ' + loose.length + ' shelves'} hasn’t been confirmed yet.</p>${canEdit ? '<button data-do="arrCase">Set the order</button>' : ''}</div>` : ''}
   ${hop(id)}<div id="cs"></div>${hop(id, true)}</div>`;
   // the case is as wide as its books need, and thinner shelves get slightly thicker books, so there's little bare wood
@@ -97,6 +100,10 @@ function casePage(id) {
   $('#cs').innerHTML = `<div class="cs" style="--w:${wood};--k:${k};width:${Math.floor(Math.min(room, V * k)) + 8}px">${tops.length ? `<div class="tops">${tops.map(row).join('')}</div>` : ''}${rest.length || !tops.length ? `<div class="case">${rest.map(row).join('') || '<p style="padding:20px">No shelves yet.</p>'}</div>` : ''}</div>`;
   view.querySelectorAll('.row').forEach(a => { a.querySelectorAll('[tabindex]').forEach(e => e.removeAttribute('tabindex')); a.querySelector('svg').setAttribute('aria-hidden', 'true'); }); view.querySelectorAll('[data-put]').forEach(b => { b.onclick = () => putDown(b.dataset.put, null); });
   if (dropId) { const g = view.querySelector(`.row [data-id="${CSS.escape(dropId)}"]`); if (g) { g.classList.add('drop'); clearTimeout(dropT); dropT = setTimeout(() => { dropId = null; }, 650); } }
+}
+function redrawRows(sids) { // after a drag: just the shelves that changed, so the bookcase keeps its size and place
+  const c = S.cases[cur().id], wood = Art.okHex(c?.wood) ? c.wood : '#7f4b36'; for (const sid of new Set(sids)) { const r = view.querySelector(`.row[data-sid="${CSS.escape(sid)}"]`), s = S.shelves[sid]; if (!r || !s || !drawn[sid]) continue; r.querySelector('.win').innerHTML = Art.shelf(s.items, wood, drawn[sid]).svg; r.querySelectorAll('.win [tabindex]').forEach(e => e.removeAttribute('tabindex')); r.querySelector('svg').setAttribute('aria-hidden', 'true'); r.querySelector('.plate small').textContent = nn(books(s)); }
+  const p = view.querySelector('.head p'); if (p) p.textContent = p.textContent.replace(/^[\d,]+ books?/, nn(sum(shelvesOf(cur().id))));
 }
 function shelfPage(id, keep) {
   const s = S.shelves[id]; if (!s) return home(); const c = S.cases[s.case], r = c && roomOf(s.case), sibs = c ? shelvesOf(s.case) : [], at = sibs.findIndex(q => q.id === id), loose = !c, x = keep ? $('.stage')?.scrollLeft : 0;
@@ -116,12 +123,12 @@ const press = (g, fn) => { g.addEventListener('click', fn); g.addEventListener('
 function leave(fn, from) { const calm = matchMedia('(prefers-reduced-motion:reduce)').matches; if (calm || !from) return fn(); const r = from.getBoundingClientRect(), v = view.getBoundingClientRect(); view.style.transformOrigin = `${r.left + r.width / 2 - v.left}px ${r.top + r.height / 2 - v.top}px`; view.classList.add('go'); setTimeout(() => { view.classList.remove('go'); fn(); }, 190); }
 const cur = () => { const m = /^#(room|case|shelf)-([a-z0-9-]+)$/.exec(location.hash); return m ? { p: m[1], id: m[2] } : { p: 'home' }; };
 function render(keep) {
-  if (!got.rooms || !got.cases || !got.shelves) return; const { p, id } = cur(), moved = location.hash !== lastHash;
+  if (!got.rooms || !got.cases || !got.shelves) return; const { p, id } = cur(), moved = location.hash !== lastHash; if (!moved && hush) return; if (!moved && Drag.busy()) return Drag.later();
   if (moved) { mode = 'view'; sel.clear(); toy = null; if (!keep) scrollTo(0, 0); } lastHash = location.hash;
   if (!Object.keys(S.rooms).length) { view.innerHTML = '<p class="loading">The shelves are empty. No rooms have been added yet.</p>'; return; }
   ({ room: roomPage, case: casePage, shelf: shelfPage, home }[p])(id, !moved);
   if (moved) { view.classList.remove('come'); void view.offsetWidth; view.style.transformOrigin = '50% 30%'; view.classList.add('come'); }
-  const h = $('#hand'); h.hidden = !hand; if (hand) { h.innerHTML = `<span>Carrying ${hand.items.length === 1 ? '“' + esc((hand.items[0].t || hand.items[0].name || 'a trinket').slice(0, 46)) + '”' : hand.items.length + ' things'}. ${p === 'shelf' ? 'Tap a plus sign.' : p === 'case' ? `Tap “Put ${hand.items.length === 1 ? 'it' : 'them'} here”, or open a shelf for the exact spot.` : 'Open a bookcase, or choose from the list.'}</span><button data-do="listHand">Choose a shelf</button><button data-do="dropHand">Put back</button>`; }
+  handBar(); Drag.redrawn();
   toyBar();
 }
 addEventListener('hashchange', () => { find = findNext; findNext = null; render(); view.focus({ preventScroll: true }); }); let findNext = null, rz, dropAt = 0, dropT; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const p = cur().p; if (p === 'shelf' || p === 'case' || p === 'home' && drawnTall !== isTall()) render(true); }, 200); });
@@ -138,7 +145,7 @@ async function spot(sid, before) {
     mode = 'view'; addSheet(sid, before); render(true);
   } catch (e) { render(true); toast(why(e)); }
 }
-async function restore(b) { try { await moveTo('removed', 'arrivals', [b], null); toast('Back in New arrivals.'); } catch (e) { toast(why(e)); } }
+async function restore(b) { try { await moveTo('removed', 'arrivals', [{ ...b }], null); render(true); toast('Back in New arrivals.'); } catch (e) { toast(why(e)); } }
 
 // ---------- sheets
 const open = (title, html) => { sheet.innerHTML = `<div class="in"><button class="x" data-do="close" aria-label="Close">×</button><h2 id="sheetTitle">${esc(title)}</h2>${html}</div>`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; };
@@ -316,12 +323,12 @@ function matchSheet(sid) {
       const pics = []; for (const [i, f] of fs.entries()) try { pics.push(await shrink(f, 2400, crops[i])); } catch { throw { code: 'image_rejected' }; }
       const j = await sample.json(SHELFASK(s.items.filter(isBook), pics.length, whereIs(s)), { images: pics, signal: job.signal }); if (!$('#rd')) return; const p = planShelf(sid, j), seen = p.rows.filter(r => !r.skip); if (!seen.length) throw { code: 'invalid_json' };
       const ck = (id, t, on) => `<label class="chk"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span>${t}</span></label>`, here = seen.filter(r => r.from === sid).length, title = (t, a) => esc(t + (a ? ', ' + a : '')), place = id => esc([S.cases[S.shelves[id].case]?.name, S.shelves[id].name].filter(Boolean).join(', '));
-      const moved = p.rows.map((r, i) => [r, i]).filter(([r]) => r.from && r.from !== sid), fresh = p.rows.map((r, i) => [r, i]).filter(([r]) => !r.skip && !r.b), sure = !p.blurry;
+      const moved = p.rows.map((r, i) => [r, i]).filter(([r]) => r.from && r.from !== sid), fresh = p.rows.map((r, i) => [r, i]).filter(([r]) => !r.skip && !r.b);
       $('#rd').innerHTML = `<p><b>${nn(here)} already on this shelf</b> will go in the photo’s order.</p>${ck('m-col', 'Use the photo’s colors and sizes', true)}`
         + (moved.length ? `<p class="mh"><b>From other shelves</b></p>${[...new Set(moved.map(([r]) => r.from))].map(k => { const l = moved.filter(([r]) => r.from === k); return `<div class="grp">${l.length > 1 ? `<p>${l.length} from ${place(k)} <button type="button" class="quiet sm" data-none="m-a">Leave all ${l.length} out</button></p>` : ''}${l.map(([r, i]) => `<label class="f">${title(r.b.t, r.b.a)}${doubt(r)}<select id="m-a${i}"><option value="move">Move it here from ${place(r.from)}</option><option value="new">This is another copy</option><option value="" ${r.q.o ? 'selected' : ''}>Leave it out</option></select></label>`).join('')}</div>`; }).join('')}` : '')
         + (fresh.length ? `<div class="grp"><p class="mh"><b>New to the catalog</b>${fresh.length > 1 ? ' <button type="button" class="quiet sm" data-none="m-n">Untick all</button>' : ''}</p>${fresh.map(([r, i]) => ck('m-n' + i, title(r.q.t, r.q.a) + doubt(r), !r.q.o)).join('')}</div>` : '')
-        + (p.unseen.length ? `<p class="mh"><b>Not in the photo.</b> Ticked books go to New arrivals${sure ? '' : ', the rest stay on this shelf'}.</p>${p.unseen.map((b, i) => ck('m-x' + i, title(b.t), sure)).join('')}` : '')
-        + (p.blurry ? `<p class="mh">${p.blurry === 1 ? 'One spine' : p.blurry + ' spines'} couldn’t be read, so nothing is ticked to leave. A closer photo may help.</p>` : '') + (p.tk.length ? `<p class="mh"><b>Trinkets</b></p>${p.tk.map((q, i) => ck('m-t' + i, Art.T[q.k].n, true)).join('')}` : '')
+        + (p.unseen.length ? `<div class="grp"><p class="mh"><b>Not in the photo: ${nn(p.unseen.length)}</b>${p.unseen.length > 1 ? ' <button type="button" class="quiet sm" data-none="m-x">Keep them all here</button>' : ''}</p><p>Ticked books go to New arrivals. Untick any that are still on this shelf.</p>${p.unseen.map((b, i) => ck('m-x' + i, title(b.t), true)).join('')}</div>` : '')
+        + (p.blurry ? `<p class="mh">${p.blurry === 1 ? 'One spine' : p.blurry + ' spines'} couldn’t be read${p.unseen.length ? ', and could be among the books not found. Check those before you go on' : ''}. A closer photo may help.</p>` : '') + (p.tk.length ? `<p class="mh"><b>Trinkets</b></p>${p.tk.map((q, i) => ck('m-t' + i, Art.T[q.k].n, true)).join('')}` : '')
         + '<div class="foot" style="margin-top:12px"><button id="apply">Update the shelf</button><button class="quiet" data-do="close">Leave it</button></div>';
       sheet.querySelectorAll('[data-none]').forEach(q => q.onclick = () => { q.closest('.grp').querySelectorAll('select').forEach(x => { x.value = ''; }); q.closest('.grp').querySelectorAll('input').forEach(x => { x.checked = false; }); });
       $('#apply').onclick = async () => {
@@ -329,7 +336,7 @@ function matchSheet(sid) {
         const undo = new Map(), touch = async (id, fn) => { if (!undo.has(id)) undo.set(id, JSON.parse(JSON.stringify(S.shelves[id].items))); await change('shelves/' + id, d => { d.items = fn(d.items); }); };
         try {
           const list = buildShelf(sid, p, { look: on('m-col'), act, gone: new Set(out.map(b => b.id)), tk: i => on('m-t' + i) }), take = new Map(); moved.forEach(([r, i]) => { if (act(i) === 'move') take.set(r.from, [...(take.get(r.from) || []), r.b.id]); });
-          await touch(sid, () => list); for (const [id, ids] of take) await touch(id, l => l.filter(b => !ids.includes(b.id))); if (out.length) await touch('arrivals', l => [...l, ...out.map(({ on: _, ...b }) => b)]);
+          await touch(sid, () => list); for (const [id, ids] of take) await touch(id, l => l.filter(b => !ids.includes(b.id))); if (out.length) await touch('arrivals', l => [...l, ...unbox(out.map(({ on: _, np: _n, ...b }) => b), undo.get(sid))]);
           close(); mode = 'view'; render(true); toast('Shelf updated.', async () => { for (const [id, l] of undo) await change('shelves/' + id, d => { d.items = l; }); });
         } catch (x) { if ($('#ferr')) { $('#ferr').textContent = why(x); sheet.scrollTop = 0; } if ($('#apply')) $('#apply').disabled = false; }
       };
@@ -393,8 +400,8 @@ async function buildExcel() {
 async function excel() { toast('Building the spreadsheet…'); try { const { wb, n } = await buildExcel(), data = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); await downloads.save({ filename: `Clarke_Office_Library_Catalog_${today().replace(/-/g, '_')}.xlsx`, data }); toast(`Saved a spreadsheet of ${nn(n)}.`); } catch (e) { toast(e?.code ? 'The download was not saved.' : 'The spreadsheet couldn’t be built. Check your connection and try again.'); } }
 
 // ---------- buttons
-const DO = { toArrivals: () => go('shelf-arrivals'), toRemoved: () => go('shelf-removed'), signIn: signInSheet, signOut: doSignOut, settings: settingsSheet, retry: () => Store.retry().catch(() => { }), close, pick, excel, arrCase: () => arrCase(cur().id), arrRoom: () => arrRoom(cur().id), arrHouse, pile: pileSheet, add: () => { mode = 'add'; render(true); }, edit: () => { mode = 'edit'; render(true); }, done: () => { mode = 'view'; sel.clear(); render(true); }, cancel: () => { mode = 'view'; pending = null; render(true); }, unsel: () => { sel.clear(); render(true); }, dropHand: () => { hand = null; render(true); }, trinket: trinketSheet, match: () => matchSheet(cur().id),
-  carry: () => { const s = S.shelves[cur().id]; moveSheet(s.id, s.items.filter(b => sel.has(b.id))); }, listHand: () => moveSheet(hand.from, hand.items), remove: () => { const s = S.shelves[cur().id]; removeThem(s.id, s.items.filter(b => sel.has(b.id))); },
+const DO = { toArrivals: () => go('shelf-arrivals'), toRemoved: () => go('shelf-removed'), signIn: signInSheet, signOut: doSignOut, settings: settingsSheet, retry: () => Store.retry().catch(() => { }), close, pick, excel, arrCase: () => arrCase(cur().id), arrRoom: () => arrRoom(cur().id), arrHouse, pile: pileSheet, add: () => { mode = 'add'; render(true); }, edit: () => { mode = 'edit'; render(true); }, done: () => { mode = 'view'; sel.clear(); render(true); }, cancel: () => { mode = 'view'; pending = null; render(true); }, unsel: () => { sel.clear(); render(true); }, dropHand: () => { if (Drag.holding()) return Drag.cancel(); hand = null; render(true); }, trinket: trinketSheet, match: () => matchSheet(cur().id),
+  carry: () => { const s = S.shelves[cur().id]; moveSheet(s.id, s.items.filter(b => sel.has(b.id))); }, listHand: () => { const q = Drag.holding() ? Drag.give() : hand; moveSheet(q.from, q.items); }, remove: () => { const s = S.shelves[cur().id]; removeThem(s.id, s.items.filter(b => sel.has(b.id))); },
   look: () => lookSheet(cur().id, [...sel]), toy: () => pickToy(cur().id, [...sel][0]), renew, turn: () => turnSheet(cur().id, [...sel]),
   rename: () => { const s = S.shelves[cur().id]; open('Rename shelf', `<p class="err" id="ferr" role="alert"></p><label class="f">Shelf name<input id="nm" value="${esc(s.name)}"></label><div class="foot"><button id="ok">Save</button></div>`); $('#ok').onclick = async () => { const v = $('#nm').value.trim(); if (!v) { $('#ferr').textContent = 'Give the shelf a name.'; return; } const old = s.name; try { await change('shelves/' + s.id, d => { d.name = v; }); close(); render(true); toast('Renamed.', () => change('shelves/' + s.id, d => { d.name = old; })); } catch (e) { $('#ferr').textContent = why(e); } }; } };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.dataset.sel && !b.disabled) { $('#menu').hidden = true; $('#menuBtn').setAttribute('aria-expanded', false); DO[b.dataset.do]?.(e, b.dataset.who); } else if (!e.target.closest('#menuBtn')) $('#menu').hidden = true; const a = e.target.closest('a.rm'); if (a) { e.preventDefault(); leave(() => go(a.getAttribute('href').slice(1)), a); } });
@@ -448,7 +455,7 @@ const MINE = document.querySelector('script[src^="app.js"]')?.getAttribute('src'
 async function renew() { try { await fetch(location.pathname, { cache: 'reload' }); } catch { } location.reload(); }
 async function checkSite() {
   if (document.hidden || Date.now() - looked < 600000) return; looked = Date.now();
-  try { const t = await (await fetch(location.pathname, { cache: 'no-store' })).text(), now = /src="(app\.js[^"]*)"/.exec(t)?.[1]; if (!now || now === MINE || sessionStorage.getItem('site') === now) return; if (sheet.open || Drag.on() || hand || pending || mode !== 'view' || Store.dirty() || Store.isOpen() && !await Store.stays()) { looked = Date.now() - 540000; return; } sessionStorage.setItem('site', now); renew(); } catch { }
+  try { const t = await (await fetch(location.pathname, { cache: 'no-store' })).text(), now = /src="(app\.js[^"]*)"/.exec(t)?.[1]; if (!now || now === MINE || sessionStorage.getItem('site') === now) return; if (sheet.open || Drag.busy() || hand || pending || mode !== 'view' || Store.dirty() || Store.isOpen() && !await Store.stays()) { looked = Date.now() - 540000; return; } sessionStorage.setItem('site', now); renew(); } catch { }
 }
 addEventListener('focus', checkSite); document.addEventListener('visibilitychange', checkSite); setInterval(checkSite, 60000);
 function start() {

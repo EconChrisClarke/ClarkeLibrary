@@ -115,6 +115,17 @@ const Art = (() => {
       + `<text class="fl" ${LET} x="${x + len / 2}" y="${y + th / 2}" font-size="${Math.min(fs, th * .64).toFixed(1)}" fill="${lc}">${esc(s)}</text><rect class="edge" x="${x + 1}" y="${y + 1}" width="${len - 2}" height="${th - 2}" rx="2" fill="none" ${ink(2.2)}/>`
       + (b.dc || +b.tm ? P(`M${x + len} ${y + th * .3}h9v6h-9z`, '#c8322b', ink(1.2)) : '');
   }
+  // --- boxes. "bx" = the box a book is in (books side by side with the same one share it), "bc" its color, "bh" and "bw" extra height and width, "bs" 'closed' = the title shows on the box
+  const some = (v, hi) => Math.max(0, Math.min(hi, +v || 0)), EX = b => b.bx && !b.k ? { w: 20 + some(b.bw, 160), h: 16 + some(b.bh, 160) } : { w: 0, h: 0 }, TALL = 306;
+  const boxCol = b => { const c = look0(b).col; return okHex(b.bc) ? b.bc : mix(c, lum(c) > .5 ? .62 : lum(c) < .2 ? 1.3 : .68); };
+  function boxRun(items, i) { // [first, end) of the books sharing the box of items[i]
+    const ok = q => q && !q.k && !q.lay && !q.on && q.bx, b = items[i]; if (!ok(b)) return null; let a = i, z = i + 1; while (ok(items[a - 1]) && items[a - 1].bx === b.bx) a--; while (ok(items[z]) && items[z].bx === b.bx) z++; return [a, z];
+  }
+  const carton = (x, y, w, h, col) => R(x + 1, y + 1, w - 2, h - 1, mix(col, 1.1)) + R(x + w - 9, y + 1, 8, h - 1, mix(col, .74)) + R(x + 1, y + 1, w - 2, 2.5, mix(col, 1.35)) + R(x + 8, y + 8, w - 16, h - 15, mix(col, .3), ink(1.8)) + `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 1}" rx="2" fill="none" ${ink(2.6)}/>`;
+  const lid = (b, t, x, base, w, h) => spine({ id: b.id, t, ff: b.ff, fc: b.bs === 'closed' ? b.fc : null, col: boxCol(b), w, h, deco: 'ornate' }, x, base);
+  const solo = (b, x, base) => { if (!b.bx) return spine(b, x, base); const l = look(b), e = EX(b), w = l.w + e.w, h = Math.min(TALL, l.h + e.h), was = [FIT, CAP]; if (b.bs === 'closed') { FIT = 1; CAP = 0; const o = lid(b, b.t, x, base, w, h); [FIT, CAP] = was; return o; } return carton(x, base - h, w, h, boxCol(b)) + spine(b, x + e.w / 2, base - 7); };
+  const flatB = (b, x, y, len, th) => { if (!b.bx) return flat(b, x, y, len, th); if (b.bs === 'closed') return flat({ id: b.id, t: b.t, ff: b.ff, fc: b.fc, lay: 'flat', col: boxCol(b) }, x, y, len, th); const e = EX(b), px = Math.min(e.h / 2 + 3, len * .3), py = Math.min(e.w / 2, th * .28); return carton(x, y, len, th, boxCol(b)) + flat(b, x + px, y + py, len - px * 2, th - py * 2); };
+  const faceB = (b, x, base) => { if (!b.bx) return face(b, x, base); const l = look(b), e = EX(b), w = l.w + e.w, h = Math.min(TALL, l.h + e.h); if (b.bs === 'closed') return face({ id: b.id, t: b.t, a: b.a, ff: b.ff, fc: b.fc, lay: 'face', col: boxCol(b), w, h }, x, base); return carton(x, base - h, w, h, boxCol(b)) + face(b, x + e.w / 2 + 1, base - Math.max(8, (h - l.h) / 2)); };
   const flower = (a, b) => [0, 72, 144, 216, 288].map(d => `<ellipse cx="${a}" cy="${b - 5}" rx="3.6" ry="5" fill="#f0604c" transform="rotate(${d} ${a} ${b})" ${ink(1)}/>`).join('') + C(a, b, 2.4, '#ffd97a');
   function face0(b, x, base) {
     const { col, lc, w, h } = look(b), y = base - h; let o = R(x + 3, y + 3, w - 3, h - 3, K) + R(x, y, w - 4, h, mix(col, 1.06));
@@ -189,8 +200,9 @@ const Art = (() => {
   const span = items => shelf(items, '#7f4b36').w; // the room the books need at their natural size
   function shelf(items, wood, o = {}) {
     if (o.fill) { const [to, lo, hi] = o.fill, b = items.reduce((n, q) => n + (q.k || q.lay ? 0 : look0(q).w), 0), all = span(items); FIT = b ? Math.min(hi, Math.max(lo, (to - all + b) / b)) : 1; }
-    const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = [], perched = [], pos = [], toys = {}; let far = 0; let x = 40, last = { x: 40, w: 60, top: FL };
-    const tag = (b, s, name) => `<g class="bk${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${s}</g>`;
+    const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = [], perched = [], pos = [], toys = {}, boxes = {}, keys = new Set(); let far = 0; let x = 40, last = { x: 40, w: 60, top: FL };
+    // boxes: where each thing is drawn, so dragging needs no measuring. The still "hit" area keeps a book from slipping out from under the pointer as it lifts
+    const tag = (b, s, name, x, y, w, h) => { boxes[b.id] = { x, y, w, h }; return `<g class="bk${b.k ? ' tk' : ''}${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${b.k ? '' : `<rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>`}<g class="in">${s}</g></g>`; };
     const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') : `${b.t}${b.a ? ', ' + b.a : ''}`;
     const slot = (i, sx, sy, how, say) => { slots.push({ i, x: sx, y: sy, how, say }); };
     const topOf = (from, w) => Math.min(FL, ...hot.filter(q => q.x < from + w && q.x + q.w > from).map(q => q.top));
@@ -205,22 +217,28 @@ const Art = (() => {
       if (b.lay === 'flat' && !b.k) {
         const g = [], head = i, run = items.slice(i).findIndex((q, n) => q.lay !== 'flat' || q.k || n && q.np), all = run < 0 ? items.length - i : run, most = all <= 13 ? 13 : STACK; while (i < items.length && items[i].lay === 'flat' && !items[i].k && !(g.length && items[i].np) && g.length < most) g.push([i, items[i++]]);
         const up = []; const deco = []; while (i < items.length && (items[i].on && items[i].lay !== 'flat' || items[i].k && (items[i].top || items[i].front) && items[i + 1]?.on)) { if (items[i].k && (items[i].top || items[i].front)) deco.push([up.length, items[i++]]); else up.push([i, items[i++]]); }
-        const lens = g.map(([, q]) => look(q).h), raw = g.map(([, q]) => look(q).w), sumH = raw.reduce((a, c) => a + c, 0), tall = Math.max(0, ...up.map(([, q]) => q.k ? 60 : look(q).h)), squeeze = Math.min(1, 268 / sumH, tall ? Math.max(292 - tall, 21 * g.length) / sumH : 1), th = raw.map(t => t * squeeze), upW = up.reduce((s, [, q]) => s + (q.k ? T[q.k].w : look(q).w), 0) + up.length * gap;
+        const lens = g.map(([, q]) => look(q).h + EX(q).h), raw = g.map(([, q]) => look(q).w + EX(q).w), sumH = raw.reduce((a, c) => a + c, 0), tall = Math.max(0, ...up.map(([, q]) => q.k ? 60 : look(q).h + EX(q).h)), squeeze = Math.min(1, 268 / sumH, tall ? Math.max(292 - tall, 21 * g.length) / sumH : 1), th = raw.map(t => t * squeeze), upW = up.reduce((s, [, q]) => s + (q.k ? T[q.k].w : look(q).w + EX(q).w), 0) + up.length * gap;
         const L = Math.max(...lens, upW), ends = [], hgt = th.reduce((a, c) => a + c, 0); x += gap; let y = FL - hgt;
-        if (gap) slot(head, x - gap / 2, FL - 74, 'beside', 'Put it left of the pile, before ' + name(items[head])); g.forEach(([n, q], j) => { slot(n, j ? j % 2 ? x + L + 2 : x - 4 : x + L * (up.length ? 1 : .5) + 2, j ? y : y - 16, 'pile', (j ? 'Lay it in the pile, on ' : 'Lay it on the pile, on ') + name(q)); out.push(tag(q, flat(q, x + (L - Math.max(lens[j], upW)) / 2, y, Math.max(lens[j], upW), th[j]), name(q))); y += th[j]; });
-        CAP = up.length ? Math.max(90, 294 - hgt) : 0; let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60, 'up', 'Stand it on the pile, before ' + name(q)); const lw = q.k ? T[q.k].w : look(q).w; out.push(tag(q, q.k ? T[q.k].d(ux, FL - hgt) : spine(q, ux, FL - hgt), name(q))); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k ? 50 : look(q).h) }); ux += lw; ends.push(ux); } CAP = 0;
+        if (gap) slot(head, x - gap / 2, FL - 74, 'beside', 'Put it left of the pile, before ' + name(items[head])); g.forEach(([n, q], j) => { slot(n, j ? j % 2 ? x + L + 2 : x - 4 : x + L * (up.length ? 1 : .5) + 2, j ? y : y - 16, 'pile', (j ? 'Lay it in the pile, on ' : 'Lay it on the pile, on ') + name(q)); const fw = Math.max(lens[j], upW), fx = x + (L - fw) / 2; out.push(tag(q, flatB(q, fx, y, fw, th[j]), name(q), fx, y, fw, th[j])); y += th[j]; });
+        CAP = up.length ? Math.max(90, 294 - hgt) : 0; let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60, 'up', 'Stand it on the pile, before ' + name(q)); const lw = q.k ? T[q.k].w : look(q).w + EX(q).w, lh = q.k ? 60 : look(q).h + EX(q).h; out.push(tag(q, q.k ? T[q.k].d(ux, FL - hgt) : solo(q, ux, FL - hgt), name(q), ux, FL - hgt - lh, lw, lh)); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k ? 50 : lh) }); ux += lw; ends.push(ux); } CAP = 0;
         hot.push({ x, w: L, top: FL - hgt }); for (const [n, q] of deco) perched.push([q, Math.max(36, (ends[n - 1] || x + 20) - (T[q.k] || T.bell).w * .8), FL - hgt]); pos.push({ id: items[head].id, i: head, end: i, x, w: Math.max(L, ux - x), top: FL - hgt }); last = { x, w: Math.max(L, ux - x) }; x += Math.max(L, ux - x) + 6; continue;
       }
       x += gap; if (gap) slot(i, x - gap / 2, FL - 74);
-      if (b.k) { const t = T[b.k] || T.bell; out.push(tag(b, t.d(x, FL), name(b))); hot.push({ x, w: t.w, top: FL - 60 }); last = { x, w: t.w }; toys[b.id] = last; pos.push({ id: b.id, i, end: i + 1, x, w: t.w, top: FL - 60 }); x += t.w; }
-      else { const l = look(b); out.push(tag(b, b.lay === 'face' ? face(b, x, FL) : spine(b, x, FL), name(b))); hot.push({ x, w: l.w, top: FL - l.h }); last = { x, w: l.w }; pos.push({ id: b.id, i, end: i + 1, x, w: l.w, top: FL - l.h }); x += l.w; }
+      if (b.k) { const t = T[b.k] || T.bell; out.push(tag(b, t.d(x, FL), name(b), x, FL - 60, t.w, 60)); hot.push({ x, w: t.w, top: FL - 60 }); last = { x, w: t.w }; toys[b.id] = last; pos.push({ id: b.id, i, end: i + 1, x, w: t.w, top: FL - 60 }); x += t.w; }
+      else if ((boxRun(items, i)?.[1] || 0) > i + 1) { // several books in one box
+        const run = items.slice(i, boxRun(items, i)[1]), ls = run.map(q => look(q)), e = EX(b), w = ls.reduce((n, l) => n + l.w, 0) + e.w, h = Math.min(TALL, Math.max(...ls.map(l => l.h)) + e.h), shut = b.bs === 'closed', was = FIT; let key = b.bx; while (keys.has(key)) key += '+'; keys.add(key);
+        FIT = 1; const pic = shut ? lid(b, volume(b.t)?.head || b.t, x, FL, w, h) : carton(x, FL - h, w, h, boxCol(b)); FIT = was; out.push(`<g class="box" data-box="${esc(key)}">${pic}</g>`); boxes['box:' + key] = { x, y: FL - h, w, h };
+        let bx = x + e.w / 2; run.forEach((q, j) => { const l = ls[j], bh = shut ? h : l.h, base = shut ? FL : FL - 7; out.push(tag(q, shut ? `<rect class="edge lid" x="${bx + 1}" y="${base - bh + 1}" width="${l.w - 2}" height="${bh - 1}" fill="none" ${ink(2.6)}/>` : spine(q, bx, base), name(q), bx, base - bh, l.w, bh)); const px = j ? bx : x, pw = (j === run.length - 1 ? x + w : bx + l.w) - px; pos.push({ id: q.id, i: i + j, end: i + j + 1, x: px, w: pw, top: FL - h }); last = { x: px, w: pw }; bx += l.w; });
+        hot.push({ x, w, top: FL - h }); x += w; i += run.length - 1;
+      }
+      else { const l = look(b), e = EX(b), w = l.w + e.w, h = Math.min(b.bx ? TALL : 1e3, l.h + e.h); out.push(tag(b, b.lay === 'face' ? faceB(b, x, FL) : solo(b, x, FL), name(b), x, FL - h, w, h)); hot.push({ x, w, top: FL - h }); last = { x, w }; pos.push({ id: b.id, i, end: i + 1, x, w, top: FL - h }); x += w; }
       i++;
     }
-    for (const [b, ox] of overs) { const l = look(b), px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, b.w ? 60 : 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flat(b, px, y, l.h, th), name(b))); hot.push({ x: px, w: l.h, top: y }); }
+    for (const [b, ox] of overs) { const l0 = look(b), e = EX(b), l = { w: l0.w + e.w, h: l0.h + e.h }, px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, b.w ? 60 : 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flatB(b, px, y, l.h, th), name(b), px, y, l.h, th)); hot.push({ x: px, w: l.h, top: y }); }
     // on top and in front: drawn last, when every book's height is known. Later ones can rest on earlier ones.
     for (const [b, at, floor] of perched) {
       const t = T[b.k] || T.bell, px = Math.max(30, at + (+b.dx || 0)); toys[b.id] = { x: px, w: t.w }; far = Math.max(far, px + t.w);
-      if (b.front) fronts.push(tag(b, t.d(px, floor || FL), name(b))); else { const y = topOf(px + 4, t.w - 8); toys[b.id].y = y; fronts.push(tag(b, t.d(px, y), name(b))); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : 60) }); }
+      if (b.front) fronts.push(tag(b, t.d(px, floor || FL), name(b), px, (floor || FL) - 60, t.w, 60)); else { const y = topOf(px + 4, t.w - 8); toys[b.id].y = y; fronts.push(tag(b, t.d(px, y), name(b), px, y - 60, t.w, 60)); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : 60) }); }
     }
     if (o.add) { slot(items.length, x + 30, FL - 74); x += 60; }
     FIT = 1; const W = Math.max(x + 34, far + 34, o.snug ? Math.min(o.minW || 0, Math.max(480, x + 90)) : o.minW || 0);
@@ -235,21 +253,21 @@ const Art = (() => {
     }
     const plus = o.add ? slots.map((s, n) => `<g class="plus" data-slot="${s.i}" data-how="${s.how || ''}" role="button" tabindex="0" aria-label="${esc(s.say || (s.i < items.length ? 'Put it before ' + name(items[s.i]) : 'Put it at the right end'))}" style="animation-delay:${(n % 7) * .12}s"><circle cx="${s.x}" cy="${s.y}" r="24" fill="transparent"/><circle class="pc" cx="${s.x}" cy="${s.y}" r="${s.how === 'pile' ? 11 : 16}"/><path d="M${s.x - 6} ${s.y}h12M${s.x} ${s.y - 6}v12"/></g>`).join('') : '';
     const empty = items.length || o.add ? '' : `<text class="spn" x="${W / 2}" y="200" font-size="20" fill="#f7ecd2">Nothing here yet</text>`;
-    return { w: W, h: H, pos, toys, svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(o.label || 'Shelf')}">${g}${empty}${out.join('')}${fronts.join('')}${plus}</svg>` };
+    return { w: W, h: H, pos, toys, boxes, svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(o.label || 'Shelf')}">${g}${empty}${out.join('')}${fronts.join('')}${plus}</svg>` };
   }
 
   // --- small books for bookcases seen from across the room
   const RAINBOW = ['#4f9a4a', '#e07b2f', '#e0a93c', '#c9508a', '#5a7fc0', '#d95a48', '#8a6ab0'];
   function row(items, x, base, w, h, big) {
     const over = new Map(), bs = []; for (const b of items) if (!b.front && !b.top) { if (b.lay === 'over') over.set(bs.length, b); else bs.push(b); } if (!bs.length) return '';
-    const units = []; for (let i = 0; i < bs.length; i++) { const b = bs[i]; if (b.lay === 'flat' && !b.k) { const g = []; while (i < bs.length && bs[i].lay === 'flat' && !bs[i].k && g.length < 6) g.push(bs[i++]); i--; units.push({ g, w: 70 }); } else units.push({ b, w: b.k ? 34 : b.lay === 'face' ? 60 : look(b).w }); }
+    const units = []; for (let i = 0; i < bs.length; i++) { const b = bs[i]; if (b.lay === 'flat' && !b.k) { const g = []; while (i < bs.length && bs[i].lay === 'flat' && !bs[i].k && g.length < 6) g.push(bs[i++]); i--; units.push({ g, w: 70 }); } else units.push({ b, w: b.k ? 34 : b.lay === 'face' ? 60 : look(b).w + EX(b).w }); }
     const tot = units.reduce((s, u) => s + u.w, 0), sc = Math.min(w / tot, big ? .34 : .3), vs = (h - 3) / 292; let o = '', cx = x;
     for (const u of units) {
       const uw = u.w * sc, ov = u.b && over.get(bs.indexOf(u.b));
       if (ov) { const at = bs.indexOf(u.b), hi = Math.max(...bs.slice(at, at + 5).map(q => q.k ? 60 : look(q).h)), th = 3; o += R((cx + 1).toFixed(1), Math.max(base - h, base - Math.min(h - 2, hi * vs) - th).toFixed(1), Math.min(look(ov).h * sc, x + w - cx).toFixed(1), th, look(ov).col, `stroke="${K}" stroke-width=".6"`); }
       if (u.g) { const th = Math.min(4.5, (h - 4) / u.g.length); u.g.forEach((b, j) => { o += R(cx.toFixed(1), (base - th * (u.g.length - j)).toFixed(1), Math.max(uw, 12).toFixed(1), th.toFixed(1), look(b).col, `stroke="${K}" stroke-width=".6"`); }); }
       else if (u.b.k) o += C(cx + uw / 2, base - 4, Math.min(4, uw / 2), '#e0a93c', `stroke="${K}" stroke-width=".7"`);
-      else { const l = look(u.b), bh = Math.min(h - 2, l.h * vs); o += R(cx.toFixed(1), (base - bh).toFixed(1), uw.toFixed(1), bh.toFixed(1), l.col, `stroke="${K}" stroke-width=".6"`); if (uw > 4) o += R((cx + uw * .2).toFixed(1), (base - bh * .8).toFixed(1), (uw * .5).toFixed(1), 1.2, lum(l.col) > .5 ? '#7a4a22' : '#ffd97a'); }
+      else { const l = look(u.b), bh = Math.min(h - 2, l.h * vs); if (u.b.bx) o += R((cx - .8).toFixed(1), (base - Math.min(h - 1, bh + 2)).toFixed(1), (uw + 1.6).toFixed(1), Math.min(h - 1, bh + 2).toFixed(1), boxCol(u.b), `stroke="${K}" stroke-width=".6"`); o += R(cx.toFixed(1), (base - bh).toFixed(1), uw.toFixed(1), bh.toFixed(1), l.col, `stroke="${K}" stroke-width=".6"`); if (uw > 4) o += R((cx + uw * .2).toFixed(1), (base - bh * .8).toFixed(1), (uw * .5).toFixed(1), 1.2, lum(l.col) > .5 ? '#7a4a22' : '#ffd97a'); }
       cx += uw;
     }
     return o;
@@ -288,6 +306,15 @@ const Art = (() => {
     window: { n: 'Window', w: 120, d: (x, y) => R(x + 8, y - 270, 104, 132, '#f3e7cf', ink(3)) + R(x + 17, y - 261, 86, 114, '#27405e', ink(2)) + C(x + 80, y - 236, 12, '#ffe9b0') + P(`M${x + 18} ${y - 172}q24 -22 44 -8t40 -10v42H${x + 18}z`, '#3f6a4a') + P(`M${x + 60} ${y - 261}v114M${x + 17} ${y - 204}h86`, 'none', `stroke="#f3e7cf" stroke-width="6"`) + R(x + 1, y - 142, 118, 10, '#e2d2b0', ink(2.4)) },
     bed: { n: 'Bed', w: 210, d: (x, y) => R(x + 4, y - 122, 14, 122, '#6e442c', ink(2.8)) + R(x + 192, y - 74, 14, 74, '#6e442c', ink(2.8)) + R(x + 16, y - 50, 178, 26, '#5a3826', ink(2.4)) + P(`M${x + 18} ${y - 50}v-26q0 -8 10 -8h156q10 0 10 8v26z`, '#f3ead8', ink(2.6)) + P(`M${x + 78} ${y - 84}h108q9 0 9 9v41H${x + 78}z`, '#7d5a78', ink(2.6)) + P(`M${x + 78} ${y - 66}h116`, 'none', 'stroke="#a886a2" stroke-width="5"') + R(x + 22, y - 98, 50, 24, '#fff', `rx="8" ${ink(2.4)}`) },
     kidbed: { n: "Kid's bed", w: 176, d: (x, y) => R(x + 4, y - 96, 12, 96, '#e2d2b0', ink(2.6)) + R(x + 160, y - 66, 12, 66, '#e2d2b0', ink(2.6)) + P(`M${x + 15} ${y - 28}v-28q0 -7 9 -7h128q9 0 9 7v28z`, '#fff6e2', ink(2.6)) + P(`M${x + 62} ${y - 63}h92q8 0 8 8v31H${x + 62}z`, '#d98b3c', ink(2.6)) + [82, 106, 130].map((d, i) => C(x + d, y - 44 + (i % 2) * 8, 5, '#ffe08a', ink(1.4))).join('') + R(x + 20, y - 76, 38, 20, '#cfe3e2', `rx="7" ${ink(2.2)}`) },
+    sofabed: { n: 'L-shaped couch bed', w: 292, d: (x, y) => {
+      const D = '#45484e', M = '#555960', L = '#656a72'; // dark grey, with the long part coming toward us on the right
+      return P(`M${x + 14} ${y - 40}v-60q0 -14 14 -14h236q14 0 14 14v60z`, D, ink(3)) + P(`M${x + 100} ${y - 112}v52M${x + 188} ${y - 112}v52`, 'none', ink(1.8))
+        + P(`M${x + 24} ${y - 62}h168v14h-168z`, L, ink(2.4)) + R(x + 24, y - 48, 168, 38, M, ink(2.6)) + P(`M${x + 108} ${y - 62}v52`, 'none', ink(1.8)) + P(`M${x + 34} ${y - 10}v9M${x + 176} ${y - 10}v9`, 'none', ink(6))
+        + P(`M${x + 4} ${y - 9}v-62q0 -12 13 -12t13 12v62z`, M, ink(3))
+        + P(`M${x + 194} ${y - 62}h82l12 30h-106z`, L, ink(2.6)) + R(x + 182, y - 32, 106, 34, M, `rx="4" ${ink(3)}`) + P(`M${x + 192} ${y + 2}v6M${x + 278} ${y + 2}v6`, 'none', ink(5))
+        + R(x + 36, y - 99, 58, 38, '#f3ead8', `rx="11" transform="rotate(-7 ${x + 65} ${y - 80})" ${ink(2.4)}`) + R(x + 80, y - 95, 50, 34, '#9db4c6', `rx="10" transform="rotate(8 ${x + 105} ${y - 78})" ${ink(2.4)}`) + P(`M${x + 48} ${y - 74}q16 5 34 -2`, 'none', ink(1.3))
+        + P(`M${x + 202} ${y - 66}q24 -6 48 0l9 34 2 30q-9 6 -17 0t-19 1 -18 -1l-1 -30z`, '#2f6b68', ink(2.6)) + P(`M${x + 213} ${y - 66}l5 34v29M${x + 239} ${y - 67}l8 35 1 29`, 'none', 'stroke="#79b0a6" stroke-width="4"') + P(`M${x + 206} ${y - 32}q26 5 53 0`, 'none', ink(1.4));
+    } },
     rug: { n: 'Rug', w: 60, d: () => '' },
     lampfloor: { n: 'Floor lamp', w: 70, d: (x, y) => `<circle class="glow" cx="${x + 35}" cy="${y - 190}" r="70" fill="#ffc45e" opacity=".18"/>` + R(x + 32, y - 170, 6, 164, '#c9973a', ink(2)) + P(`M${x + 12} ${y - 166}l10 -44h26l10 44z`, '#f4d694', ink(2.6)) + P(`M${x + 14} ${y}q0 -8 21 -8t21 8z`, '#c9973a', ink(2.4)) },
     plantbig: { n: 'Potted plant', w: 90, d: (x, y) => `<g transform="translate(${x + 4} ${y}) scale(1.25)">${T.plant.d(0, 0)}</g>` },
@@ -313,5 +340,5 @@ const Art = (() => {
     const bg = R(L, -2000, Q, 2000 + FLR, wall) + P(paper, 'none', `stroke="${mix(wall, .88)}" stroke-width="10"`) + R(L, FLR - 96, Q, 96, mix(wall, .72)) + P(`M${L} ${FLR - 96}h${Q}M${L} ${FLR - 86}h${Q}`, 'none', ink(2)) + R(L, FLR, Q, 2000, '#a8693f') + P(`M${L} ${FLR}h${Q}M${L} ${FLR + 24}h${Q}M${L} ${FLR + 50}h${Q}`, 'none', ink(1.6));
     return { w: W, h: HH, svg: `<svg viewBox="0 ${big ? 0 : 30} ${W} ${big ? HH : 392}" ${big ? `width="${W}" height="${HH}"` : 'preserveAspectRatio="xMidYMax meet"'} ${big ? `role="group" aria-label="${esc(r.name)}"` : 'aria-hidden="true"'}>${bg}${o}</svg>` };
   }
-  return { K, esc, hash, mix, lum, okHex, look, spineTitle, volume, span, one, perch, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
+  return { K, esc, hash, mix, lum, okHex, boxRun, boxCol, look, spineTitle, volume, span, one, perch, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
 })();

@@ -73,7 +73,7 @@ const Cottage = (() => {
   // ---------- rooms
   const caseH = (c, sh) => { const top = sh.some(s => s.ord === 0 && s.items.length); return c.kind === 'case' ? Math.min(322, 70 + Math.max(2, sh.length) * 42) + 7 + Math.max(top ? 46 : 0, c.style === 'plants' ? 44 : 0) : c.kind === 'piano' ? 214 : c.kind === 'table' ? 150 : 186; };
   const caseW = (c, sh) => c.kind === 'case' ? (Math.max(3, sh.length) > 5 ? 186 : 174) : c.kind === 'piano' ? 200 : c.kind === 'table' && sh.length > 1 ? 168 : c.kind === 'table' || c.kind === 'night' ? 108 : 150;
-  const PH = { stove: 330, wingback: 162, couch: 102, window: 274, bed: 124, kidbed: 98, lampfloor: 214, plantbig: 118, dogbed: 66, maplebed: 60, rug: 0 };
+  const PH = { stove: 330, wingback: 162, couch: 102, window: 274, bed: 124, kidbed: 98, sofabed: 118, lampfloor: 214, plantbig: 118, dogbed: 66, maplebed: 60, rug: 0 };
   const goods = (r, cases, so) => (r.items || []).map(i => { const [t, k] = String(i).split(':'), c = cases[k]; if (t === 'case' && c) { const sh = so(k); return { w: caseW(c, sh), h: caseH(c, sh), d: furniture(c, sh, 5, 0) }; } return PROPS[k] && k !== 'rug' ? { w: PROPS[k].w, h: PH[k] || 200, d: PROPS[k].d(0, 0) } : null; }).filter(Boolean);
   const units = l => l.reduce((a, g) => a + g.w, 0) || 120, fixed = l => 20 + 5 * Math.max(0, l.length - 1), tallest = l => Math.max(0, ...l.map(g => g.h));
   // split one long room's furniture over n lines, as evenly as possible, keeping its order
