@@ -46,9 +46,9 @@ addEventListener('keydown', e => { if (!toy || sheet.open || /^(INPUT|TEXTAREA|S
 const DECOS = [['', 'Automatic'], ['bands', 'Raised bands'], ['rules', 'Gold lines'], ['plain', 'Plain'], ['label', 'Paper label'], ['band', 'Title band'], ['half', 'Leather ends'], ['ornate', 'Gilt frame'], ['stars', 'Stars'], ['flowers', 'Flowers'], ['stripe', 'Stripes']], ACCENT = ['label', 'band', 'half', 'stripe'];
 const INKS = ['#ffe6a0', '#fff8e8', '#ffffff', '#e0a93c', '#c9ccd2', '#3a1c08', '#111111', '#8a1f1a', '#1f3f7a', '#1f5a3a'], FONTS = [['', 'Classic'], ['sans', 'Plain'], ['ital', 'Italic'], ['type', 'Typewriter']];
 const setHead = b => (Art.volume(b.t)?.head || '').toLowerCase().trim();
-function lookSheet(sid, ids) {
+function lookSheet(sid, ids, was) {
   const s = S.shelves[sid], bk = s.items.filter(b => ids.includes(b.id) && isBook(b)); if (!bk.length) return toast('Pick up a book first.'); const b = bk[0], many = bk.length > 1, wood = S.cases[s.case]?.wood || '#8a6a48', lay = b.lay || 'up', lying = lay === 'flat' || lay === 'over';
-  const head = setHead(b), mates = many || !head ? [] : s.items.filter(q => isBook(q) && q.id !== b.id && setHead(q) === head), set = {}, bset = {}; // set, bset: only what was touched, for the books and for the box
+  const head = setHead(b), mates = many || !head ? [] : s.items.filter(q => isBook(q) && q.id !== b.id && setHead(q) === head), set = was?.set || {}, bset = was?.bset || {}; // set, bset: only what was touched, for the books and for the box
   // who is in the box: the picked books that stand, or everyone already in this book's box, or this book (with its whole set, if ticked)
   const upright = q => isBook(q) && !q.lay && !q.on, run = many ? null : Art.boxRun(s.items, s.items.indexOf(b)), inBox = run && run[1] - run[0] > 1 ? s.items.slice(...run) : null, boxed = () => many ? bk : inBox || [b, ...($('#lkM')?.checked && upright(b) ? mates.filter(upright) : [])], nid = newId();
   const now = q => { const o = { ...q }; for (const [k, v] of Object.entries(set)) v === null ? delete o[k] : o[k] = v; return o; }, L = () => Art.look(now(b));
@@ -60,7 +60,7 @@ function lookSheet(sid, ids) {
   <p class="mh"><b>${lay === 'face' ? 'Cover' : 'Spine'} color</b></p>${sw('col', COLS)}<p class="mh"><b>Title color</b></p>${sw('fc', INKS, true)}
   <p class="mh"><b>Lettering</b></p><div class="chips" id="lkF">${FONTS.map(([k, t]) => `<button type="button" class="chip f-${k || 'std'}" data-f="${k}">${t}</button>`).join('')}</div>
   <p class="mh"><b>Decoration</b>${lying ? ' <small>shows when the book stands up</small>' : ''}</p><div class="decos" id="lkD"></div><div id="lkA"><p class="mh"><b>Accent color</b></p>${sw('lp', COLS, true)}</div>
-  <div id="lkB"><p class="mh"><b>Box</b>${inBox ? ` <small>shared by ${inBox.length} books</small>` : ''}</p><div class="chips">${[['', 'No box'], ['open', lying || lay === 'face' ? 'In a box, open' : 'In a box, spines showing'], ['closed', 'In a closed box']].map(([k, t]) => `<button type="button" class="chip" data-b="${k}">${t}</button>`).join('')}</div><div id="lkBx"><label class="rg"><span>Box ${lying ? 'length' : 'height'}</span><input type="range" data-bx="bh" min="0" max="110" step="2"></label><label class="rg"><span>Box ${lying ? 'depth' : 'width'}</span><input type="range" data-bx="bw" min="0" max="${lying ? 40 : 140}" step="2"></label><p class="mh"><b>Box color</b></p>${sw('bc', COLS, true)}</div>${inBox ? '<button type="button" class="quiet sm" id="lkO">Take just this book out</button>' : ''}</div>
+  <div id="lkB"><p class="mh"><b>Box</b>${inBox ? ` <small>shared by ${inBox.length} books</small>` : ''}</p><div class="chips">${[['', 'No box'], ['open', lying || lay === 'face' ? 'In a box, open' : 'In a box, spines showing'], ['closed', 'In a closed box']].map(([k, t]) => `<button type="button" class="chip" data-b="${k}">${t}</button>`).join('')}${!many && !inBox && cur().p === 'shelf' && cur().id === sid ? '<button type="button" class="chip" id="lkW">In one box with other books…</button>' : ''}</div><div id="lkBx"><label class="rg"><span>Box ${lying ? 'length' : 'height'}</span><input type="range" data-bx="bh" min="0" max="110" step="2"></label><label class="rg"><span>Box ${lying ? 'depth' : 'width'}</span><input type="range" data-bx="bw" min="0" max="${lying ? 40 : 140}" step="2"></label><p class="mh"><b>Box color</b></p>${sw('bc', COLS, true)}</div>${inBox ? '<button type="button" class="quiet sm" id="lkO">Take just this book out</button>' : ''}</div>
   ${mates.length ? `<label class="chk"><input type="checkbox" id="lkM"><span>Do the same to the other ${mates.length === 1 ? 'book' : mates.length + ' books'} in this set on this shelf. A box holds them all together</span></label>` : ''}<div class="foot"><button id="lkGo">Save</button><button class="quiet" data-do="close">Cancel</button></div>`);
   const at = s.items.indexOf(b), p = lying && pilesOf(s.items).find(q => at >= q.from && at < q.end), near0 = () => inBox || boxed().length > 1 && !many ? s.items.filter(q => boxed().includes(q)).slice(0, 12) : many ? bk.slice(0, 9) : p ? s.items.slice(p.from, p.end) : s.items.slice(Math.max(0, at - 3), at + (lay === 'over' ? 6 : 4)).filter(q => q === b || isBook(q) && !q.on && q.lay !== 'flat'), chosen = new Set(ids);
   const paint = () => {
@@ -75,6 +75,7 @@ function lookSheet(sid, ids) {
   sheet.querySelectorAll('[data-r]').forEach(e => e.oninput = () => { set[e.dataset.r] = +e.value; paint(); }); $('#lkS').onclick = () => { set.h = set.w = null; document.activeElement?.blur(); paint(); };
   sheet.querySelectorAll('[data-sw]').forEach(w => { const k = w.dataset.sw, to = k === 'bc' ? bset : set; w.querySelectorAll('button').forEach(q => q.onclick = () => { to[k] = q.dataset.c || null; paint(); }); w.querySelector('input').oninput = e => { to[k] = e.target.value; paint(); }; });
   sheet.querySelectorAll('[data-b]').forEach(q => q.onclick = () => { bset.bs = q.dataset.b === '' ? null : q.dataset.b === 'open' ? '' : 'closed'; paint(); if (q.dataset.b) $('#lkBx').scrollIntoView({ block: 'nearest' }); }); sheet.querySelectorAll('[data-bx]').forEach(e => e.oninput = () => { bset[e.dataset.bx] = +e.value || null; paint(); }); if ($('#lkM')) $('#lkM').onchange = paint;
+  if ($('#lkW')) $('#lkW').onclick = () => { withOthers(b.id); toast('Tap the other books, then “Put in one box”.'); };
   sheet.querySelectorAll('[data-f]').forEach(q => q.onclick = () => { set.ff = q.dataset.f || null; paint(); });
   const save = async (fn, n) => {
     const old = JSON.parse(JSON.stringify(s.items)); $('#lkGo').disabled = true;
@@ -89,12 +90,13 @@ function lookSheet(sid, ids) {
     }, new Set([...(Object.keys(set).length ? who : []), ...box]).size);
   };
   if ($('#lkO')) $('#lkO').onclick = () => save(items => { const l = items.map(q => ({ ...q })), q = l.find(q => q.id === b.id), r = Art.boxRun(l, l.indexOf(q)); if (!r) return l; const end = l[r[1] - 1]; for (const k of BOX) delete q[k]; if (q === end) return l; const m = l.filter(x => x !== q); m.splice(m.indexOf(end) + 1, 0, q); return m; }, 1);
+  if (was?.mates && $('#lkM')) $('#lkM').checked = true; Desk.on('look', () => ({ sid, ids, set, bset, mates: !!$('#lkM')?.checked }));
   paint();
 }
 
 // ---------- framing a shelf photo, so the shelves above and below stay out of it
-function framer(files, box) { // draws one frame per photo; returns their crops as fractions
-  const crops = files.map(() => ({ l: 0, t: 0, r: 1, b: 1 })), KEY = { l: ['Left', 'ArrowLeft', 'ArrowRight'], r: ['Right', 'ArrowLeft', 'ArrowRight'], t: ['Top', 'ArrowUp', 'ArrowDown'], b: ['Bottom', 'ArrowUp', 'ArrowDown'] };
+function framer(files, box, was) { // draws one frame per photo; returns their crops as fractions
+  const crops = files.map((_, i) => was?.[i] || { l: 0, t: 0, r: 1, b: 1 }), KEY = { l: ['Left', 'ArrowLeft', 'ArrowRight'], r: ['Right', 'ArrowLeft', 'ArrowRight'], t: ['Top', 'ArrowUp', 'ArrowDown'], b: ['Bottom', 'ArrowUp', 'ArrowDown'] };
   box.innerHTML = files.map((f, i) => `${files.length > 1 ? `<p class="mh"><b>Photo ${i + 1} of ${files.length}</b></p>` : ''}<div class="crop" data-i="${i}"><img alt="Your shelf photo" src="${URL.createObjectURL(f)}" draggable="false"><div class="frame">${Object.entries(KEY).map(([k, [n]]) => `<button type="button" class="e-${k}" data-e="${k}" aria-label="${n} edge. Use the arrow keys."></button>`).join('')}</div></div>`).join('');
   box.querySelectorAll('.crop').forEach(el => {
     const c = crops[+el.dataset.i], fr = el.querySelector('.frame'), put = () => { fr.style.inset = `${c.t * 100}% ${(1 - c.r) * 100}% ${(1 - c.b) * 100}% ${c.l * 100}%`; }, set = (k, v) => { const gap = .08; c[k] = k === 'l' ? Math.max(0, Math.min(c.r - gap, v)) : k === 'r' ? Math.min(1, Math.max(c.l + gap, v)) : k === 't' ? Math.max(0, Math.min(c.b - gap, v)) : Math.min(1, Math.max(c.t + gap, v)); put(); }; put(); let e = null, off = 0;

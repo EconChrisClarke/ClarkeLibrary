@@ -165,7 +165,9 @@ const Store = (() => {
   }
   const remember = (kek, f) => Promise.all([keep('kek', kek), keep('fam', kek && f)]);
   async function signIn(pw, stay) { let kek; try { kek = await settle(f => kekOf(pw, un64(f.salt), f.iter)); } catch (e) { throw e.name === 'OperationError' ? { code: 'wrong' } : e; } await remember(stay ? kek : null, fam); }
-  async function signOut() { if (dirty() && !readOnly) await save(); await remember(null); await keep('pending', null); ends = fam = null; base = new Map(); head = null; readOnly = false; clearTimeout(timer); tell(); await loadPublic(); }
+  // the desk (see desk.js): what was open on this device, so it can be put back
+  const stow = async (k, v) => { if (isOpen()) await keep(k, await lock(ends.dek, te.encode(JSON.stringify(v)))); }, stowed = async k => { const x = await kept(k); return x && isOpen() ? JSON.parse(td.decode(await unlock(ends.dek, x))) : null; }, stowPics = l => keep('deskpics', l), stowedPics = () => kept('deskpics');
+  async function signOut() { if (dirty() && !readOnly) await save(); await remember(null); await keep('pending', null); await keep('desk', null); await keep('deskpics', null); ends = fam = null; base = new Map(); head = null; readOnly = false; clearTimeout(timer); tell(); await loadPublic(); }
   async function loadPublic() { let t; for (const u of [RAW + 'library.json', 'library.json']) try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) { t = await r.json(); break; } } catch { } if (!t) throw { message: 'The library could not be loaded. Check your connection and reload the page.' }; show(toMap(t)); }
   async function start(h) { on = h; tell(); const kek = await kept('kek'); if (kek) try { const mine = await kept('fam'), f = await readFam(); if (f && mine && f.salt !== mine.salt) try { return await enter(kek, mine); } catch (e) { if (e.name !== 'OperationError') throw e; } if (f) return await settle(() => kek); } catch (e) { if (e.name === 'OperationError') { await remember(null); setTimeout(() => say('signedout'), 600); } else setTimeout(() => say('cantopen', e), 600); } await loadPublic(); }
 
@@ -186,5 +188,5 @@ const Store = (() => {
     const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32)), kek = await kekOf(pw, salt, ITER), dek = await dekOf(raw), now = await tip(), m = await openFull(ends.dek, now), f = famFile(salt, await box(kek, { ...s, dek: b64(raw) }));
     await commit({ 'family.json': f, [ENC]: await sealLib(dek, m), ...(legacy ? { 'library.enc': null } : {}) }, now, 'Change the family password'); await enterAfter(kek, f, !!(await kept('kek')));
   }
-  return { db, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, stays: async () => !!(await kept('kek')), _t: { takeIn, merge, publicOf, toMap, cur: () => cur } };
+  return { db, stow, stowed, stowPics, stowedPics, start, signIn, signOut, setup, setKeys, setPassword, hasSetup: async () => !!(await readFam()), retry: () => { tries = 0; say('saving'); return save(); }, isOpen, dirty, stays: async () => !!(await kept('kek')), _t: { takeIn, merge, publicOf, toMap, cur: () => cur } };
 })();

@@ -15,23 +15,30 @@ addEventListener('keydown', e => { if ((e.key === 'ArrowLeft' || e.key === 'Arro
 let lately = []; try { lately = JSON.parse(localStorage.getItem('lately') || '[]'); } catch { }
 const noteShelf = id => { if (id === 'arrivals') return; lately = [id, ...lately.filter(x => x !== id)].slice(0, 6); try { localStorage.setItem('lately', JSON.stringify(lately)); } catch { } };
 let exact = false;
-const called = l => l.length === 1 ? '“' + (l[0].t || l[0].name || 'a trinket').slice(0, 60) + '”' : l.length + ' things';
-function moveSheet(from, items) {
+const called = l => l.length === 1 ? '“' + (l[0].t || l[0].name || 'a trinket').slice(0, 60) + '”' : l.length + (l.every(isBook) ? ' books' : ' things');
+function moveSheet(from, items, q0) {
   const here = S.shelves[from]?.case, chip = s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${books(s)}</small></button>`, cs = walk(), order = [...cs.filter(q => q.id === here), ...cs.filter(q => q.id !== here)];
-  const last = lately.map(id => S.shelves[id]).filter(s => s && s.id !== from).slice(0, 4), group = (key, h, l) => l.length ? `<section data-k="${esc(plain(key))}"><h3>${h}</h3><div class="chips">${l.map(chip).join('')}</div></section>` : '';
-  open('Move ' + called(items), `<p class="err" id="ferr" role="alert"></p><label class="f">Find a shelf, bookcase or room<input id="mvq" type="search" autocomplete="off"></label>
+  const last = lately.map(id => S.shelves[id]).filter(s => s && s.id !== from).slice(0, 4), group = (key, h, l, cid) => l.length || cid ? `<section data-k="${esc(plain(key))}"><h3>${h}</h3><div class="chips">${l.map(chip).join('')}${cid ? `<button type="button" class="chip new" data-new="${cid}">+ New shelf</button>` : ''}</div></section>` : '';
+  const alone = items.length === 1 && isBook(items[0]) && cur().p === 'shelf' && cur().id === from;
+  open('Move ' + called(items), `<p class="err" id="ferr" role="alert"></p>${alone ? '<p><button type="button" class="quiet sm" id="mvn2">Take its neighbors along</button></p>' : ''}<label class="f">Find a shelf, bookcase or room<input id="mvq" type="search" autocomplete="off"></label>
   <label class="chk"><input type="checkbox" id="mvx" ${exact ? 'checked' : ''}><span>Let me choose the exact spot. Otherwise ${items.length === 1 ? 'it goes' : 'they go'} at the right end.</span></label>
-  <div id="mvl">${last.length ? `<section data-last><h3>Lately</h3><div class="chips">${last.map(s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${esc(S.cases[s.case]?.name || '')}</small></button>`).join('')}</div></section>` : ''}${order.map(q => group([q.r.name, S.cases[q.id].name].join(' '), `${esc(S.cases[q.id].name)} <small>${q.id === here ? 'this bookcase' : esc(q.r.name)}</small>`, shelvesOf(q.id).filter(s => s.id !== from || exact))).join('')}${from !== 'arrivals' && S.shelves.arrivals ? group('new arrivals unshelved', 'Not on a shelf', [S.shelves.arrivals]) : ''}<p id="mvn" hidden>No shelf has that name.</p></div>`);
+  <div id="mvl">${last.length ? `<section data-last><h3>Lately</h3><div class="chips">${last.map(s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${esc(S.cases[s.case]?.name || '')}</small></button>`).join('')}</div></section>` : ''}${order.map(q => group([q.r.name, S.cases[q.id].name].join(' '), `${esc(S.cases[q.id].name)} <small>${q.id === here ? 'this bookcase' : esc(q.r.name)}</small>`, shelvesOf(q.id).filter(s => s.id !== from || exact), q.id)).join('')}${from !== 'arrivals' && S.shelves.arrivals ? group('new arrivals unshelved', 'Not on a shelf', [S.shelves.arrivals]) : ''}<p id="mvn" hidden>No shelf has that name.</p></div>`);
   $('#mvx').onchange = e => { exact = e.target.checked; };
   $('#mvq').oninput = e => { const w = plain(e.target.value).split(' ').filter(Boolean); let any = false; sheet.querySelectorAll('#mvl section').forEach(x => { let n = 0; x.querySelectorAll('.chip').forEach(b => { const t = (x.dataset.k || '') + ' ' + plain(b.textContent), ok = w.every(q => t.includes(q)); b.hidden = !ok; n += ok; }); x.hidden = !n || !!w.length && 'last' in x.dataset; any ||= !x.hidden; }); $('#mvn').hidden = any; };
+  if ($('#mvn2')) $('#mvn2').onclick = () => withOthers(items[0].id);
+  sheet.querySelectorAll('[data-new]').forEach(b => b.onclick = async () => { // a shelf that isn't there yet, at the bottom of that bookcase
+    const cid = b.dataset.new, c = S.cases[cid], l = shelvesOf(cid), ord = Math.max(0, ...l.map(s => s.ord)) + 1, xl = l[0]?.xl || ['Home', c.name, ''], id = newId();
+    try { hush++; try { await db.doc('shelves/' + id).set({ case: cid, ord, name: 'New shelf', known: l.every(s => s.known), xl: [xl[0], xl[1], String(ord)], head: [`${c.name}, New shelf`], items: [] }); } finally { hush--; } hand = { from, items }; close(); mode = 'view'; await putDown(id, null); go('shelf-' + id); } catch (e) { toast(why(e)); }
+  });
+  Desk.on('move', () => ({ from, ids: items.map(b => b.id), q: $('#mvq')?.value || '' })); if (q0) { $('#mvq').value = q0; $('#mvq').oninput({ target: $('#mvq') }); }
   sheet.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => { const to = b.dataset.to; hand = { from, items }; close(); if ($('#mvx') ? exact : false) { sel.clear(); mode = 'view'; return go('shelf-' + to); } await putDown(to, null); });
 }
 // a shelf's items once `going` (from the shelf `from`) has been put down at `where`
 function settled(list, from, going, where, sid) {
-  const ids = new Set(going.map(b => b.id)), was = list.map(b => ({ ...b })); unbox(going, S.shelves[from]?.items || []);
-  for (const b of going) { delete b.on; delete b.np; if (where?.rise && b.lay === 'flat') rise(b); } const t = going.length === 1 && going[0].k ? going[0] : null;
+  const ids = new Set(going.map(b => b.id)), was = list.map(b => ({ ...b })); unbox(going, S.shelves[from]?.items || []); const group = bundle(going, S.shelves[from]?.items || []);
+  for (const b of going) { if (where?.rise && b.lay === 'flat') rise(b); } const t = going.length === 1 && going[0].k ? going[0] : null;
   if (t && where?.cx != null) return placeTrinket(was, was.find(q => q.id === t.id) || t, where.cx, where.how, sid); if (t) { delete t.top; delete t.front; delete t.dx; }
-  const rest = settlePiles(was, was.filter(b => !ids.has(b.id))); insert(rest, going, where); return rest;
+  const rest = settlePiles(was, was.filter(b => !ids.has(b.id))); insert(rest, going, where, group); return rest;
 }
 // put down what is in hand, and stay on the page we're on. still = no falling into place: it's already there
 async function putDown(sid, where, still) {

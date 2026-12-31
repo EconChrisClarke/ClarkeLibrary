@@ -23,6 +23,8 @@ The site has no server. The `main` branch holds the page. The `data` branch hold
 | `main` | `cottage.js`, `art.js` | The drawings: house, rooms, bookcases, books and trinkets |
 | `main` | `looks.js` | Placing trinkets, changing how a book looks (boxes too), and framing a shelf photo |
 | `main` | `move.js` | Next bookcase, the list of shelves, and putting books down |
+| `main` | `camera.js` | The camera inside the page: photos, and reading ISBN bar codes |
+| `main` | `desk.js` | Puts the open screen back after a phone has reloaded the page |
 | `main` | `drag.js` | Carrying a book: drag it, or hold it until it lifts and tap where it goes |
 | `main` | `app.js`, `ai.js`, `style.css`, `index.html` | The page itself |
 | `main` | `edit.py` | Edits the catalog from the command line |
