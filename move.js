@@ -14,16 +14,15 @@ addEventListener('keydown', e => { if ((e.key === 'ArrowLeft' || e.key === 'Arro
 // ---------- a list of every shelf
 let lately = []; try { lately = JSON.parse(localStorage.getItem('lately') || '[]'); } catch { }
 const noteShelf = id => { if (id === 'arrivals') return; lately = [id, ...lately.filter(x => x !== id)].slice(0, 6); try { localStorage.setItem('lately', JSON.stringify(lately)); } catch { } };
-let exact = false;
+// Where on the shelf is always yours to choose: this opens the shelf with a plus sign at every spot. Only an empty shelf, or New arrivals, has nothing to choose
+async function chooseSpot(to) { sel.clear(); mode = 'view'; if (to === 'arrivals' || !S.shelves[to]?.items.length) { await putDown(to, null); if (to !== 'arrivals') go('shelf-' + to); return; } go('shelf-' + to); }
 const called = l => l.length === 1 ? '“' + (l[0].t || l[0].name || 'a trinket').slice(0, 60) + '”' : l.length + (l.every(isBook) ? ' books' : ' things');
 function moveSheet(from, items, q0) {
-  const here = S.shelves[from]?.case, chip = s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${books(s)}</small></button>`, cs = walk(), order = [...cs.filter(q => q.id === here), ...cs.filter(q => q.id !== here)];
+  const here = S.shelves[from]?.case, chip = s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${s.id === from ? 'this shelf' : books(s)}</small></button>`, cs = walk(), order = [...cs.filter(q => q.id === here), ...cs.filter(q => q.id !== here)];
   const last = lately.map(id => S.shelves[id]).filter(s => s && s.id !== from).slice(0, 4), group = (key, h, l, cid) => l.length || cid ? `<section data-k="${esc(plain(key))}"><h3>${h}</h3><div class="chips">${l.map(chip).join('')}${cid ? `<button type="button" class="chip new" data-new="${cid}">+ New shelf</button>` : ''}</div></section>` : '';
   const alone = items.length === 1 && isBook(items[0]) && cur().p === 'shelf' && cur().id === from;
-  open('Move ' + called(items), `<p class="err" id="ferr" role="alert"></p>${alone ? '<p><button type="button" class="quiet sm" id="mvn2">Take its neighbors along</button></p>' : ''}<label class="f">Find a shelf, bookcase or room<input id="mvq" type="search" autocomplete="off"></label>
-  <label class="chk"><input type="checkbox" id="mvx" ${exact ? 'checked' : ''}><span>Let me choose the exact spot. Otherwise ${items.length === 1 ? 'it goes' : 'they go'} at the right end.</span></label>
-  <div id="mvl">${last.length ? `<section data-last><h3>Lately</h3><div class="chips">${last.map(s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${esc(S.cases[s.case]?.name || '')}</small></button>`).join('')}</div></section>` : ''}${order.map(q => group([q.r.name, S.cases[q.id].name].join(' '), `${esc(S.cases[q.id].name)} <small>${q.id === here ? 'this bookcase' : esc(q.r.name)}</small>`, shelvesOf(q.id).filter(s => s.id !== from || exact), q.id)).join('')}${from !== 'arrivals' && S.shelves.arrivals ? group('new arrivals unshelved', 'Not on a shelf', [S.shelves.arrivals]) : ''}<p id="mvn" hidden>No shelf has that name.</p></div>`);
-  $('#mvx').onchange = e => { exact = e.target.checked; };
+  open('Move ' + called(items), `<p class="err" id="ferr" role="alert"></p>${alone ? '<p><button type="button" class="quiet sm" id="mvn2">Take its neighbors along</button></p>' : ''}<label class="f">Find a shelf, bookcase or room<input id="mvq" type="search" autocomplete="off"></label><p class="mvh">Next you’ll choose the spot on the shelf.</p>
+  <div id="mvl">${last.length ? `<section data-last><h3>Lately</h3><div class="chips">${last.map(s => `<button type="button" class="chip" data-to="${s.id}">${esc(s.name)} <small>${esc(S.cases[s.case]?.name || '')}</small></button>`).join('')}</div></section>` : ''}${order.map(q => group([q.r.name, S.cases[q.id].name].join(' '), `${esc(S.cases[q.id].name)} <small>${q.id === here ? 'this bookcase' : esc(q.r.name)}</small>`, shelvesOf(q.id), q.id)).join('')}${from !== 'arrivals' && S.shelves.arrivals ? group('new arrivals unshelved', 'Not on a shelf', [S.shelves.arrivals]) : ''}<p id="mvn" hidden>No shelf has that name.</p></div>`);
   $('#mvq').oninput = e => { const w = plain(e.target.value).split(' ').filter(Boolean); let any = false; sheet.querySelectorAll('#mvl section').forEach(x => { let n = 0; x.querySelectorAll('.chip').forEach(b => { const t = (x.dataset.k || '') + ' ' + plain(b.textContent), ok = w.every(q => t.includes(q)); b.hidden = !ok; n += ok; }); x.hidden = !n || !!w.length && 'last' in x.dataset; any ||= !x.hidden; }); $('#mvn').hidden = any; };
   if ($('#mvn2')) $('#mvn2').onclick = () => withOthers(items[0].id);
   sheet.querySelectorAll('[data-new]').forEach(b => b.onclick = async () => { // a shelf that isn't there yet, at the bottom of that bookcase
@@ -31,7 +30,7 @@ function moveSheet(from, items, q0) {
     try { hush++; try { await db.doc('shelves/' + id).set({ case: cid, ord, name: 'New shelf', known: l.every(s => s.known), xl: [xl[0], xl[1], String(ord)], head: [`${c.name}, New shelf`], items: [] }); } finally { hush--; } hand = { from, items }; close(); mode = 'view'; await putDown(id, null); go('shelf-' + id); } catch (e) { toast(why(e)); }
   });
   Desk.on('move', () => ({ from, ids: items.map(b => b.id), q: $('#mvq')?.value || '' })); if (q0) { $('#mvq').value = q0; $('#mvq').oninput({ target: $('#mvq') }); }
-  sheet.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => { const to = b.dataset.to; hand = { from, items }; close(); if ($('#mvx') ? exact : false) { sel.clear(); mode = 'view'; return go('shelf-' + to); } await putDown(to, null); });
+  sheet.querySelectorAll('[data-to]').forEach(b => b.onclick = async () => { const to = b.dataset.to; hand = { from, items }; close(); await chooseSpot(to); });
 }
 // a shelf's items once `going` (from the shelf `from`) has been put down at `where`
 function settled(list, from, going, where, sid) {
@@ -48,6 +47,6 @@ async function putDown(sid, where, still) {
     if (from === sid && JSON.stringify(next) === JSON.stringify(S.shelves[sid].items)) return render(true);
     if (!still) dropId = ids[0]; hush++; try { await change('shelves/' + sid, d => { d.items = settled(d.items, from, copy(live), where, sid); }); if (from !== sid) await takeOut(from, ids); } finally { hush--; }
     if (!t) noteShelf(sid); else if (cur().p === 'shelf' && cur().id === sid) toy = { sid, id: t.id }; if (!still) render(true);
-    toast(from === sid ? 'Moved.' : `Moved to ${S.shelves[sid].name}.`, async () => { hush++; try { for (const [k, l] of undo) await change('shelves/' + k, d => { d.items = l; }); } finally { hush--; render(true); } });
+    toast(from === sid ? 'Moved.' : `Moved to ${S.shelves[sid].name}.`, async () => { hush++; try { for (const [k, l] of undo) await change('shelves/' + k, d => { d.items = l; }); } finally { hush--; render(true); } }, 'Undo', 0, from !== sid && from !== 'removed' && cur().p === 'shelf' && cur().id === sid ? ['Go back', () => go('shelf-' + from)] : null);
   } catch (e) { render(true); toast(why(e)); }
 }

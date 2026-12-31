@@ -169,6 +169,17 @@ const Art = (() => {
     }
   };
   const dogBody = (x, y, s = 1, who = 'wednesday') => `<g transform="translate(${x} ${y}) scale(${s})">${(DOGS[who] || DOGS.wednesday)(v => ink(v / s))}</g>`;
+  // Magazines: "ct" = how many, "vt" = standing. More of them makes a taller stack or a longer row; each stays as thin as it was
+  const GLOSS = ['#d23b2c', '#f4f0e6', '#e7b52c', '#2f77b0', '#26262c', '#3f8f6a', '#e8862e', '#c9508a', '#6fb1c8', '#7a4b9a', '#c4c8cf', '#8fae4a'], MAGS = { lie: 44, stand: 60 };
+  function mags(b) {
+    const up = !!b.vt, n = Math.max(1, Math.min(up ? MAGS.stand : MAGS.lie, Math.round(+b.ct || 8))), th = up ? 7 : 6.4, w = up ? n * th : 196, look = i => { const k = hash((b.id || 'm') + '.' + i), c = GLOSS[k % GLOSS.length], prev = i && GLOSS[hash((b.id || 'm') + '.' + (i - 1)) % GLOSS.length]; return { k: k >>> 5, c: c === prev ? mix(c, lum(c) > .5 ? .82 : 1.35) : c }; };
+    return { n, w, h: up ? 240 : n * th, d: (x, base) => { let o = ''; for (let i = 0; i < n; i++) {
+      const { k, c } = look(i), t = lum(c) > .5 ? ['#a8322a', '#2b3a66', '#2a2a2e'][k % 3] : ['#fff6dc', '#ffd97a', '#ffffff'][k % 3];
+      if (up) { const h = 226 + k % 5 * 3.4, X = x + i * th; o += R(X.toFixed(1), base - h, th, h, c, ink(1.3)) + R((X + 2.1).toFixed(1), base - h + 14, 2.8, 34 + k % 4 * 9, t) + R((X + 2.1).toFixed(1), base - 26, 2.8, 14, t); }
+      else { const j = k % 7 * 1.6, X = x + j, y = base - (i + 1) * th, L = 184 + k % 3; o += R(X, y.toFixed(1), L, th, c, ink(1.2)) + R(X + 12, (y + 2).toFixed(1), 34 + k % 5 * 10, 2.4, t) + R(X + L - 32, (y + 2).toFixed(1), 18, 2.4, t); }
+    } return o; } };
+  }
+  const toyOf = b => b.k === 'magazines' ? { ...mags(b), rest: null } : { ...(T[b.k] || T.bell), h: 60 };
   const T = {
     bell: { n: 'Bell', w: 44, d: (x, b) => { const y = b - 51; x += 4; return C(x + 18, y + 46, 5, '#8a5f22', ink(2)) + P(`M${x + 18} ${y}q14 4 14 30l5 14h-38l5 -14q0 -26 14 -30z`, '#e0a93c', ink(2.6)) + P(`M${x + 24} ${y + 8}q4 8 4 22l3 8M${x + 4} ${y + 31}h28`, 'none', ink(1.6)) + P(`M${x + 11} ${y + 11}q-3 8 -3 14`, 'none', 'stroke="#fff3c8" stroke-width="2.6" stroke-linecap="round"'); } },
     frame: { n: 'Picture frame', w: 80, d: (x, b) => `<g transform="translate(${x + 2} ${b - 58}) scale(.77)">${R(0, 0, 96, 74, '#a83a34', ink(3.4))}${R(10, 10, 76, 54, '#cfe3e2', ink(2.4))}${P('M11 52q20 -14 38 -4t36 -8v23H11z', '#8fae6a')}<ellipse cx="48" cy="52" rx="16" ry="12" fill="#e09a48" ${ink(1.8)}/>${C(48, 33, 13, '#e09a48', ink(1.8))}<ellipse cx="36" cy="36" rx="4.5" ry="9" fill="#a8601f" ${ink(1.6)}/><ellipse cx="60" cy="36" rx="4.5" ry="9" fill="#a8601f" ${ink(1.6)}/><ellipse cx="48" cy="38" rx="6" ry="4.5" fill="#f6dfb4"/>${C(43, 31, 1.8, K)}${C(53, 31, 1.8, K)}${C(48, 36, 2.2, K)}</g>` },
@@ -189,13 +200,14 @@ const Art = (() => {
     bear: { n: 'Polar bear', w: 104, d: (x, b) => `<g transform="translate(${x + 4} ${b})">${P('M30 -20l-6 20h16l4 -16M72 -20l2 20h16l-2 -26', '#e4dfd2', ink(2.2))}${P('M14 -44q4 -10 16 -8 10 -14 34 -12 30 2 30 34l-4 30H78l-6 -18H50l-6 18H30l-2 -24q-8 -2 -10 -10z', '#f4f0e6', ink(2.6))}${P('M2 -38q0 -14 12 -16l3 -5 5 4q12 2 10 15 -2 10 -14 10 -14 0 -16 -8z', '#f4f0e6', ink(2.4))}${P('M0 -39q2 -5 6 -3 0 5 -4 6z', K)}${C(14, -45, 1.8, K)}${P('M4 -33q5 3 9 0', 'none', ink(1.6))}</g>` },
     rabbit: { n: 'Carved rabbit', w: 96, d: (x, b) => `<g transform="translate(${x + 4} ${b})">${P('M8 0q-6 -22 8 -34 -2 -14 10 -16 14 -22 30 -16 -6 12 -20 18 22 -2 36 14 16 4 14 34z', '#cf9a56', ink(2.6))}${P('M34 0q-2 -18 14 -20 -2 -10 8 -12 10 -12 18 -6 -4 8 -12 10 10 8 8 28z', '#e2b679', ink(2.2))}${C(20, -38, 2.2, K)}${C(54, -22, 1.8, K)}${P('M12 -10q8 -8 14 -2M74 -8q6 -6 4 -14', 'none', 'stroke="#9a6a30" stroke-width="1.6"')}</g>` },
     bird: { n: 'Bird whistle', w: 84, d: (x, b) => `<g transform="translate(${x + 4} ${b})">${P('M8 -44q0 -12 12 -12 12 0 13 14 4 12 18 10 12 -2 20 -14l8 6q-8 22 -18 30 -8 12 -32 12Q8 0 8 -20z', '#b9682f', ink(2.6))}${P('M8 -46l-8 5 9 3z', '#7a3f18', ink(1.8))}${C(18, -46, 2, K)}${P('M28 -18q12 4 22 -4', 'none', 'stroke="#7a3f18" stroke-width="2.2" stroke-linecap="round"')}</g>` },
+    magazines: { n: 'Magazines', w: 196, d: (x, b) => mags({ id: 'm', ct: 7 }).d(x, b) },
     cat: { n: 'Cat', w: 62, d: (x, b) => P(`M${x + 14} ${b}q-4 -36 10 -46l-3 -16 10 7h8l10 -7 -3 16q14 10 10 46z`, '#4a4650', ink(2.4)) + C(x + 26, b - 48, 2.4, '#ffd97a') + C(x + 40, b - 48, 2.4, '#ffd97a') + P(`M${x + 31} ${b - 42}l2 2 2 -2M${x + 56} ${b - 2}q12 -2 8 -20`, 'none', ink(2.6)) },
   };
 
   // --- one shelf, full size. Returns the picture and where the plus signs go.
   const TOP = 34, FL = 342, H = 400, STACK = 10;
   // where a trinket on top of, or in front of, the books sits by itself: near the right end of the book it hangs on
-  const perch = (b, last) => { const t = T[b.k] || T.bell; return b.front ? Math.max(34, last.x + last.w - t.w * .75) : Math.max(36, last.x + last.w - t.w * (b.k === 'board' ? .62 : .8)); };
+  const perch = (b, last) => { const t = toyOf(b); return b.front ? Math.max(34, last.x + last.w - t.w * .75) : Math.max(36, last.x + last.w - t.w * (b.k === 'board' ? .62 : .8)); };
   const one = b => { const l = look0(b); return `<svg viewBox="-3 -12 ${l.w + 6} ${l.h + 16}" width="${(l.w + 6) * .62}" height="${(l.h + 16) * .62}" aria-hidden="true">${spine(b, 0, l.h)}</svg>`; };
   const span = items => shelf(items, '#7f4b36').w; // the room the books need at their natural size
   function shelf(items, wood, o = {}) {
@@ -203,7 +215,7 @@ const Art = (() => {
     const gap = o.add ? 50 : 0, slots = [], out = [], fronts = [], hot = [], overs = [], perched = [], pos = [], toys = {}, boxes = {}, keys = new Set(); let far = 0; let x = 40, last = { x: 40, w: 60, top: FL };
     // boxes: where each thing is drawn, so dragging needs no measuring. The still "hit" area keeps a book from slipping out from under the pointer as it lifts
     const tag = (b, s, name, x, y, w, h) => { boxes[b.id] = { x, y, w, h }; return `<g class="bk${b.k ? ' tk' : ''}${o.sel?.has(b.id) ? ' sel' : ''}${o.hold?.has(b.id) ? ' held' : ''}${o.find === b.id ? ' found' : ''}" data-id="${esc(b.id)}" role="button" tabindex="0" aria-label="${esc(name)}">${b.k ? '' : `<rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>`}<g class="in">${s}</g></g>`; };
-    const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') : `${b.t}${b.a ? ', ' + b.a : ''}`;
+    const name = b => b.k ? (b.name || T[b.k]?.n || 'Trinket') + (b.k === 'magazines' ? `, ${mags(b).n}` : '') : `${b.t}${b.a ? ', ' + b.a : ''}`;
     const slot = (i, sx, sy, how, say) => { slots.push({ i, x: sx, y: sy, how, say }); };
     const topOf = (from, w) => Math.min(FL, ...hot.filter(q => q.x < from + w && q.x + q.w > from).map(q => q.top));
     let i = 0;
@@ -217,14 +229,14 @@ const Art = (() => {
       if (b.lay === 'flat' && !b.k) {
         const g = [], head = i, run = items.slice(i).findIndex((q, n) => q.lay !== 'flat' || q.k || n && q.np), all = run < 0 ? items.length - i : run, most = all <= 13 ? 13 : STACK; while (i < items.length && items[i].lay === 'flat' && !items[i].k && !(g.length && items[i].np) && g.length < most) g.push([i, items[i++]]);
         const up = []; const deco = []; while (i < items.length && (items[i].on && items[i].lay !== 'flat' || items[i].k && (items[i].top || items[i].front) && items[i + 1]?.on)) { if (items[i].k && (items[i].top || items[i].front)) deco.push([up.length, items[i++]]); else up.push([i, items[i++]]); }
-        const lens = g.map(([, q]) => look(q).h + EX(q).h), raw = g.map(([, q]) => look(q).w + EX(q).w), sumH = raw.reduce((a, c) => a + c, 0), tall = Math.max(0, ...up.map(([, q]) => q.k ? 60 : look(q).h + EX(q).h)), squeeze = Math.min(1, 268 / sumH, tall ? Math.max(292 - tall, 21 * g.length) / sumH : 1), th = raw.map(t => t * squeeze), upW = up.reduce((s, [, q]) => s + (q.k ? T[q.k].w : look(q).w + EX(q).w), 0) + up.length * gap;
+        const lens = g.map(([, q]) => look(q).h + EX(q).h), raw = g.map(([, q]) => look(q).w + EX(q).w), sumH = raw.reduce((a, c) => a + c, 0), tall = Math.max(0, ...up.map(([, q]) => q.k ? toyOf(q).h : look(q).h + EX(q).h)), squeeze = Math.min(1, 268 / sumH, tall ? Math.max(292 - tall, 21 * g.length) / sumH : 1), th = raw.map(t => t * squeeze), upW = up.reduce((s, [, q]) => s + (q.k ? toyOf(q).w : look(q).w + EX(q).w), 0) + up.length * gap;
         const L = Math.max(...lens, upW), ends = [], hgt = th.reduce((a, c) => a + c, 0); x += gap; let y = FL - hgt;
         if (gap) slot(head, x - gap / 2, FL - 74, 'beside', 'Put it left of the pile, before ' + name(items[head])); g.forEach(([n, q], j) => { slot(n, j ? j % 2 ? x + L + 2 : x - 4 : x + L * (up.length ? 1 : .5) + 2, j ? y : y - 16, 'pile', (j ? 'Lay it in the pile, on ' : 'Lay it on the pile, on ') + name(q)); const fw = Math.max(lens[j], upW), fx = x + (L - fw) / 2; out.push(tag(q, flatB(q, fx, y, fw, th[j]), name(q), fx, y, fw, th[j])); y += th[j]; });
-        CAP = up.length ? Math.max(90, 294 - hgt) : 0; let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60, 'up', 'Stand it on the pile, before ' + name(q)); const lw = q.k ? T[q.k].w : look(q).w + EX(q).w, lh = q.k ? 60 : look(q).h + EX(q).h; out.push(tag(q, q.k ? T[q.k].d(ux, FL - hgt) : solo(q, ux, FL - hgt), name(q), ux, FL - hgt - lh, lw, lh)); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k ? 50 : lh) }); ux += lw; ends.push(ux); } CAP = 0;
-        hot.push({ x, w: L, top: FL - hgt }); for (const [n, q] of deco) perched.push([q, Math.max(36, (ends[n - 1] || x + 20) - (T[q.k] || T.bell).w * .8), FL - hgt]); pos.push({ id: items[head].id, i: head, end: i, x, w: Math.max(L, ux - x), top: FL - hgt }); last = { x, w: Math.max(L, ux - x) }; x += Math.max(L, ux - x) + 6; continue;
+        CAP = up.length ? Math.max(90, 294 - hgt) : 0; let ux = x; for (const [n, q] of up) { ux += gap; if (gap) slot(n, ux - gap / 2, FL - hgt - 60, 'up', 'Stand it on the pile, before ' + name(q)); const lw = q.k ? toyOf(q).w : look(q).w + EX(q).w, lh = q.k ? toyOf(q).h : look(q).h + EX(q).h; out.push(tag(q, q.k ? toyOf(q).d(ux, FL - hgt) : solo(q, ux, FL - hgt), name(q), ux, FL - hgt - lh, lw, lh)); hot.push({ x: ux, w: lw, top: FL - hgt - (q.k && q.k !== 'magazines' ? 50 : lh) }); ux += lw; ends.push(ux); } CAP = 0;
+        hot.push({ x, w: L, top: FL - hgt }); for (const [n, q] of deco) perched.push([q, Math.max(36, (ends[n - 1] || x + 20) - toyOf(q).w * .8), FL - hgt]); pos.push({ id: items[head].id, i: head, end: i, x, w: Math.max(L, ux - x), top: FL - hgt }); last = { x, w: Math.max(L, ux - x) }; x += Math.max(L, ux - x) + 6; continue;
       }
       x += gap; if (gap) slot(i, x - gap / 2, FL - 74);
-      if (b.k) { const t = T[b.k] || T.bell; out.push(tag(b, t.d(x, FL), name(b), x, FL - 60, t.w, 60)); hot.push({ x, w: t.w, top: FL - 60 }); last = { x, w: t.w }; toys[b.id] = last; pos.push({ id: b.id, i, end: i + 1, x, w: t.w, top: FL - 60 }); x += t.w; }
+      if (b.k) { const t = toyOf(b); out.push(tag(b, t.d(x, FL), name(b), x, FL - t.h, t.w, t.h)); hot.push({ x, w: t.w, top: FL - t.h }); last = { x, w: t.w }; toys[b.id] = last; pos.push({ id: b.id, i, end: i + 1, x, w: t.w, top: FL - t.h }); x += t.w; }
       else if ((boxRun(items, i)?.[1] || 0) > i + 1) { // several books in one box
         const run = items.slice(i, boxRun(items, i)[1]), ls = run.map(q => look(q)), e = EX(b), w = ls.reduce((n, l) => n + l.w, 0) + e.w, h = Math.min(TALL, Math.max(...ls.map(l => l.h)) + e.h), shut = b.bs === 'closed', was = FIT; let key = b.bx; while (keys.has(key)) key += '+'; keys.add(key);
         FIT = 1; const pic = shut ? lid(b, volume(b.t)?.head || b.t, x, FL, w, h) : carton(x, FL - h, w, h, boxCol(b)); FIT = was; out.push(`<g class="box${run.every(q => o.sel?.has(q.id)) ? ' sel' : ''}" data-box="${esc(key)}">${pic}</g>`); boxes['box:' + key] = { x, y: FL - h, w, h };
@@ -237,8 +249,8 @@ const Art = (() => {
     for (const [b, ox] of overs) { const l0 = look(b), e = EX(b), l = { w: l0.w + e.w, h: l0.h + e.h }, px = Math.max(34, Math.min(ox, x - l.h)), th = Math.min(l.w, b.w ? 60 : 28), y = Math.max(TOP + 6, topOf(px, l.h) - th); out.push(tag(b, flatB(b, px, y, l.h, th), name(b), px, y, l.h, th)); hot.push({ x: px, w: l.h, top: y }); }
     // on top and in front: drawn last, when every book's height is known. Later ones can rest on earlier ones.
     for (const [b, at, floor] of perched) {
-      const t = T[b.k] || T.bell, px = Math.max(30, at + (+b.dx || 0)); toys[b.id] = { x: px, w: t.w }; far = Math.max(far, px + t.w);
-      if (b.front) fronts.push(tag(b, t.d(px, floor || FL), name(b), px, (floor || FL) - 60, t.w, 60)); else { const y = topOf(px + 4, t.w - 8); toys[b.id].y = y; fronts.push(tag(b, t.d(px, y), name(b), px, y - 60, t.w, 60)); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : 60) }); }
+      const t = toyOf(b), px = Math.max(30, at + (+b.dx || 0)); toys[b.id] = { x: px, w: t.w }; far = Math.max(far, px + t.w);
+      if (b.front) fronts.push(tag(b, t.d(px, floor || FL), name(b), px, (floor || FL) - t.h, t.w, t.h)); else { const y = topOf(px + 4, t.w - 8); toys[b.id].y = y; fronts.push(tag(b, t.d(px, y), name(b), px, y - t.h, t.w, t.h)); hot.push({ x: px, w: t.w, top: y - (b.k === 'board' ? 15 : t.h) }); }
     }
     if (o.add) { slot(items.length, x + 30, FL - 74); x += 60; }
     FIT = 1; const W = Math.max(x + 34, far + 34, o.snug ? Math.min(o.minW || 0, Math.max(480, x + 90)) : o.minW || 0);
@@ -260,12 +272,13 @@ const Art = (() => {
   const RAINBOW = ['#4f9a4a', '#e07b2f', '#e0a93c', '#c9508a', '#5a7fc0', '#d95a48', '#8a6ab0'];
   function row(items, x, base, w, h, big) {
     const over = new Map(), bs = []; for (const b of items) if (!b.front && !b.top) { if (b.lay === 'over') over.set(bs.length, b); else bs.push(b); } if (!bs.length) return '';
-    const units = []; for (let i = 0; i < bs.length; i++) { const b = bs[i]; if (b.lay === 'flat' && !b.k) { const g = []; while (i < bs.length && bs[i].lay === 'flat' && !bs[i].k && g.length < 6) g.push(bs[i++]); i--; units.push({ g, w: 70 }); } else units.push({ b, w: b.k ? 34 : b.lay === 'face' ? 60 : look(b).w + EX(b).w }); }
+    const units = []; for (let i = 0; i < bs.length; i++) { const b = bs[i]; if (b.lay === 'flat' && !b.k) { const g = []; while (i < bs.length && bs[i].lay === 'flat' && !bs[i].k && g.length < 6) g.push(bs[i++]); i--; units.push({ g, w: 70 }); } else units.push({ b, w: b.k === 'magazines' ? b.vt ? mags(b).w : 110 : b.k ? 34 : b.lay === 'face' ? 60 : look(b).w + EX(b).w }); }
     const tot = units.reduce((s, u) => s + u.w, 0), sc = Math.min(w / tot, big ? .34 : .3), vs = (h - 3) / 292; let o = '', cx = x;
     for (const u of units) {
       const uw = u.w * sc, ov = u.b && over.get(bs.indexOf(u.b));
-      if (ov) { const at = bs.indexOf(u.b), hi = Math.max(...bs.slice(at, at + 5).map(q => q.k ? 60 : look(q).h)), th = 3; o += R((cx + 1).toFixed(1), Math.max(base - h, base - Math.min(h - 2, hi * vs) - th).toFixed(1), Math.min(look(ov).h * sc, x + w - cx).toFixed(1), th, look(ov).col, `stroke="${K}" stroke-width=".6"`); }
+      if (ov) { const at = bs.indexOf(u.b), hi = Math.max(...bs.slice(at, at + 5).map(q => q.k ? toyOf(q).h : look(q).h)), th = 3; o += R((cx + 1).toFixed(1), Math.max(base - h, base - Math.min(h - 2, hi * vs) - th).toFixed(1), Math.min(look(ov).h * sc, x + w - cx).toFixed(1), th, look(ov).col, `stroke="${K}" stroke-width=".6"`); }
       if (u.g) { const th = Math.min(4.5, (h - 4) / u.g.length); u.g.forEach((b, j) => { o += R(cx.toFixed(1), (base - th * (u.g.length - j)).toFixed(1), Math.max(uw, 12).toFixed(1), th.toFixed(1), look(b).col, `stroke="${K}" stroke-width=".6"`); }); }
+      else if (u.b.k === 'magazines') { const m = mags(u.b), k = Math.min(m.n, u.b.vt ? Math.max(1, Math.round(uw / 1.4)) : 9), hh = Math.min(h - 2, m.h * vs); for (let i = 0; i < k; i++) o += u.b.vt ? R((cx + i * uw / k).toFixed(1), (base - hh).toFixed(1), (uw / k).toFixed(1), hh.toFixed(1), GLOSS[hash(u.b.id + '.' + i) % GLOSS.length], `stroke="${K}" stroke-width=".4"`) : R(cx.toFixed(1), (base - (i + 1) * hh / k).toFixed(1), uw.toFixed(1), (hh / k).toFixed(1), GLOSS[hash(u.b.id + '.' + i) % GLOSS.length], `stroke="${K}" stroke-width=".4"`); }
       else if (u.b.k) o += C(cx + uw / 2, base - 4, Math.min(4, uw / 2), '#e0a93c', `stroke="${K}" stroke-width=".7"`);
       else { const l = look(u.b), bh = Math.min(h - 2, l.h * vs); if (u.b.bx) o += R((cx - .8).toFixed(1), (base - Math.min(h - 1, bh + 2)).toFixed(1), (uw + 1.6).toFixed(1), Math.min(h - 1, bh + 2).toFixed(1), boxCol(u.b), `stroke="${K}" stroke-width=".6"`); o += R(cx.toFixed(1), (base - bh).toFixed(1), uw.toFixed(1), bh.toFixed(1), l.col, `stroke="${K}" stroke-width=".6"`); if (uw > 4) o += R((cx + uw * .2).toFixed(1), (base - bh * .8).toFixed(1), (uw * .5).toFixed(1), 1.2, lum(l.col) > .5 ? '#7a4a22' : '#ffd97a'); }
       cx += uw;
@@ -340,5 +353,5 @@ const Art = (() => {
     const bg = R(L, -2000, Q, 2000 + FLR, wall) + P(paper, 'none', `stroke="${mix(wall, .88)}" stroke-width="10"`) + R(L, FLR - 96, Q, 96, mix(wall, .72)) + P(`M${L} ${FLR - 96}h${Q}M${L} ${FLR - 86}h${Q}`, 'none', ink(2)) + R(L, FLR, Q, 2000, '#a8693f') + P(`M${L} ${FLR}h${Q}M${L} ${FLR + 24}h${Q}M${L} ${FLR + 50}h${Q}`, 'none', ink(1.6));
     return { w: W, h: HH, svg: `<svg viewBox="0 ${big ? 0 : 30} ${W} ${big ? HH : 392}" ${big ? `width="${W}" height="${HH}"` : 'preserveAspectRatio="xMidYMax meet"'} ${big ? `role="group" aria-label="${esc(r.name)}"` : 'aria-hidden="true"'}>${bg}${o}</svg>` };
   }
-  return { K, esc, hash, mix, lum, okHex, boxRun, boxCol, look, spineTitle, volume, span, one, perch, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
+  return { K, esc, hash, mix, lum, okHex, boxRun, boxCol, toy: toyOf, mags, MAGS, look, spineTitle, volume, span, one, perch, shelf, room, row, T, PROPS, dogBody, ink, R, P, C, RAINBOW, furniture };
 })();

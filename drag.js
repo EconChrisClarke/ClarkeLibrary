@@ -44,7 +44,7 @@ const Drag = (() => {
   }
   function spotAt(z, x, y, k) {
     if (d.items.length === 1 && d.items[0].k) { // a trinket goes exactly where it's let go: on top, in front, or between
-      const b = d.items[0], w = (Art.T[b.k] || Art.T.bell).w, cx = Math.round(Math.max(44, x) / 3) * 3, under = z.L.pos.filter(p => p.x < cx + w / 2 - 6 && p.x + p.w > cx - w / 2 + 6);
+      const b = d.items[0], w = Art.toy(b).w, cx = Math.round(Math.max(44, x) / 3) * 3, under = z.L.pos.filter(p => p.x < cx + w / 2 - 6 && p.x + p.w > cx - w / 2 + 6);
       if (under.length) { const how = y < Math.min(...under.map(p => p.top)) + 26 ? 'top' : sits(b) ? 'front' : ''; if (how) return { cx, how }; }
     }
     const us = unitsOf(z), standing = d.items.every(b => !b.k && b.lay !== 'flat'), on = !d.crate && us.find(u => u.pile && x >= u.l && x <= u.r);
@@ -67,7 +67,7 @@ const Drag = (() => {
     const pv = whole && svg.querySelector(`.bk[data-id="${CSS.escape(items[0].id)}"]`)?.previousElementSibling, box = pv && pv.classList.contains('box') ? pv : null; if (box) d.crate = 'box:' + box.dataset.box;
     const els = [...(box ? [box] : []), ...(whole ? [...svg.querySelectorAll('.bk')].filter(q => d.ids.has(q.dataset.id)) : [g])], z = shelfAt(at.sid, at.el), { k, l, t } = scale(z), bb = b.k ? g.getBBox() : box ? z.was[d.crate] : z.was[b.id], r = { x: bb.x ?? 0, y: bb.y, w: bb.w ?? bb.width, h: bb.h ?? bb.height };
     const gh = document.createElement('div'); gh.id = 'ghost'; gh.innerHTML = `<div class="lift"><svg viewBox="${r.x} ${r.y} ${r.w} ${r.h}" width="${r.w * k}" height="${r.h * k}">${els.map(e => e.classList.contains('bk') ? e.querySelector('.in').innerHTML : e.innerHTML).join('')}</svg>${many && items.length > 1 ? `<b>${items.length}</b>` : ''}</div>`;
-    Object.assign(d, { gh, k, w: r.w * k, h: r.h * k, gx: x - (l + r.x * k), gy: y - (t + r.y * k), wide: !!box || b.lay === 'face' && !many, foot: b.k ? r.y + r.h - (z.was[b.id].y + 60) : 0 }); gh.querySelector('.lift').style.transformOrigin = `${d.gx}px ${d.gy}px`; document.body.append(gh, veil); place();
+    Object.assign(d, { gh, k, w: r.w * k, h: r.h * k, gx: x - (l + r.x * k), gy: y - (t + r.y * k), wide: !!box || b.lay === 'face' && !many, foot: b.k ? r.y + r.h - (z.was[b.id].y + z.was[b.id].h) : 0 }); gh.querySelector('.lift').style.transformOrigin = `${d.gx}px ${d.gy}px`; document.body.append(gh, veil); place();
     document.body.classList.add('dragging'); getSelection()?.removeAllRanges(); show(z, aim(z, x, y)); void svg.getBoundingClientRect(); tick(); return true;
   }
   const spotOf = () => [d.x - d.gx, d.y - d.gy - (d.finger ? 26 : 0)], place = () => { const [x, y] = spotOf(); d.gh.style.transform = `translate(${x}px,${y}px)`; };
@@ -84,12 +84,12 @@ const Drag = (() => {
   }
   function over(q, x, y) {
     const z = q && shelfAt(q.sid, q.el); for (const o of d.zones.values()) if (o !== z && o.svg.isConnected) show(o, null);
-    if (z) show(z, q.band ? { id: null, how: '' } : aim(z, x, y)); d.to = z ? { z, where: z.where } : null;
+    if (z) show(z, q.band ? null : aim(z, x, y)); d.to = z ? { z, where: z.where, band: q.band } : null; // over a shelf's name: no spot yet, it's chosen next
   }
 
   // ---------- putting down
   async function finish(drop) {
-    clearTimeout(wait?.t); wait = null; if (!d || landing) return false; landing = true; cancelAnimationFrame(d.raf); d.spring?.classList?.remove('spring'); eat = Date.now() + 400; const q = d, src = q.zones.get(q.from), home = src?.svg.isConnected ? src : null;
+    clearTimeout(wait?.t); wait = null; if (!d || landing) return false; if (drop && d.to?.band) { const sid = d.to.z.sid; eat = Date.now() + 400; d.spring?.classList?.remove('spring'); hand = give(true); await chooseSpot(sid); return true; } landing = true; cancelAnimationFrame(d.raf); d.spring?.classList?.remove('spring'); eat = Date.now() + 400; const q = d, src = q.zones.get(q.from), home = src?.svg.isConnected ? src : null;
     let to = drop ? q.to : null; if (to && !to.z.svg.isConnected) to = null; const same = to && to.z.sid === q.from && JSON.stringify(settled(S.shelves[q.from].items, q.from, clone(q.items), to.where, q.from)) === JSON.stringify(S.shelves[q.from].items);
     const z = to ? to.z : home, box = to && !same ? to.z.spot : home && around([...q.ids, q.crate].map(i => home.was[i]).filter(Boolean)); if (!to) for (const o of q.zones.values()) if (o.svg.isConnected) { o.slot.style.display = 'none'; lay(o, o.was); }
     if (z && box) { // glide into the gap
@@ -117,7 +117,7 @@ const Drag = (() => {
   }
   const unhold = () => { if (d) d.held = false; document.body.classList.remove('holding'); };
   function cancel() { if (!d) return; const h = d.held; unhold(); view.querySelectorAll('.raised').forEach(g => g.classList.remove('raised')); if (h === 'finger') d.gh.hidden = true; return finish(false); }
-  function give() { const q = { from: d.from, items: (S.shelves[d.from]?.items || []).filter(b => d.ids.has(b.id)) }; unhold(); cancelAnimationFrame(d.raf); d.gh.remove(); veil.remove(); d = null; document.body.classList.remove('dragging'); render(true); return q; }
+  function give(quiet) { const q = { from: d.from, items: (S.shelves[d.from]?.items || []).filter(b => d.ids.has(b.id)) }; unhold(); cancelAnimationFrame(d.raf); d.gh.remove(); veil.remove(); d = null; document.body.classList.remove('dragging'); if (!quiet) render(true); return q; }
 
   // ---------- mouse and touch
   const can = e => canEdit && !d && !hand && !pending && mode !== 'add' && !sheet.open && ['shelf', 'case'].includes(cur().p) && e.target.closest?.('#view .bk');
@@ -151,5 +151,5 @@ const Drag = (() => {
 })();
 function handBar() {
   const h = $('#hand'), q = Drag.held(), c = hand || q, p = cur().p; h.hidden = !c; if (!c) return; const n = c.items.length, it = n === 1 ? 'it' : 'them', tap = q && !q.finger ? 'Click' : 'Tap';
-  h.innerHTML = `<span>${q ? 'Holding' : 'Carrying'} ${n === 1 ? '“' + esc((c.items[0].t || c.items[0].name || 'a trinket').slice(0, 46)) + '”' : n + ' things'}. ${q ? p === 'shelf' || p === 'case' ? `${tap} where ${n === 1 ? 'it goes' : 'they go'}.` : 'Open a bookcase, or choose from the list.' : p === 'shelf' ? 'Tap a plus sign.' : p === 'case' ? `Tap “Put ${it} here”, or open a shelf for the exact spot.` : 'Open a bookcase, or choose from the list.'}</span><button data-do="listHand">Choose a shelf</button><button data-do="dropHand">Put back</button>`;
+  h.innerHTML = `<span>${q ? 'Holding' : 'Carrying'} ${n === 1 ? '“' + esc((c.items[0].t || c.items[0].name || 'a trinket').slice(0, 46)) + '”' : n + ' things'}. ${q ? p === 'shelf' || p === 'case' ? `${tap} where ${n === 1 ? 'it goes' : 'they go'}.` : 'Open a bookcase, or choose from the list.' : p === 'shelf' ? `Tap a plus sign where ${n === 1 ? 'it goes' : 'they go'}.` : p === 'case' ? 'Tap a shelf, then choose the spot.' : 'Open a bookcase, or choose from the list.'}</span>${hand && p === 'shelf' ? '<button data-do="handEnd">Right end</button>' : ''}<button data-do="listHand">Choose a shelf</button><button data-do="dropHand">Put back</button>`;
 }
